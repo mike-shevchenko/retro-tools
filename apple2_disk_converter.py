@@ -70,9 +70,10 @@ checks that the folder packs back into the same image, or into the same sectors 
 image had its tracks laid out otherwise.
 
 pack writes a folder back as an image, of the format the folder came from unless told. A file
-that was edited goes back into the sectors it had, its length told anew; one that no longer
-fits them stops the pack, as the catalog is not rewritten. The .txt files are only for
-reading, and pack says so if one was changed.
+that was edited goes back into its sectors, its length told anew and, if it grows, free sectors
+allocated with a warning; only a full disk stops the pack. Without --tokenize a changed BASIC
+listing stops it too, with a suggestion to use the option or remove the text file. With -t the
+listing is tokenized for the Agat-7; --tokenize apple2 uses Apple2's conventions instead.
 """
 # Written with the help of Claude Opus 5.5.
 
@@ -1365,7 +1366,7 @@ def install(target, image, dry_run):
 # =============================================================================================
 #
 # The Agat draws 256 characters. DOS writes A0-FF: A0-DF are the ASCII of 20-5F, with a
-# currency sign in place of the dollar, and E0-FF the Cyrillic capitals in the order of KOI-7.
+# dollar sign, and E0-FF the Cyrillic capitals in the order of KOI-7.
 # 40-7F hold the small letters, Latin and Cyrillic, in the same orders: BASIC keeps the
 # characters of a string without the top bit and prints them with it. 00-3F and 80-9F are fill
 # patterns, block elements, box drawing and symbols; one that has no fair likeness in Unicode,
@@ -1409,7 +1410,7 @@ def agat_chars():
     chars += [chr(code) for code in KOI7_CYRILLIC]
     chars += [chr(code) for code in AGAT_SYMBOLS]
     chars += [chr(code) for code in range(0x20, 0x60)]
-    chars[0xA4] = chr(0xA4)
+    chars[0xA4] = chr(0x24)
     chars += [chr(code - 0x20) for code in KOI7_CYRILLIC]
     return tuple(chars)
 
@@ -1427,7 +1428,7 @@ def readable(byte):
 
 
 # The tokens of the Agat's BASIC, 80 to EA, which Applesoft's are but for a few: GR=, TEXT=,
-# MGR=, HGR= and RIBBON= for its own graphics, ! for its assembler, and the currency sign.
+# MGR=, HGR= and RIBBON= for its own graphics, ! for its assembler, and the dollar sign.
 AGAT_BASIC_TOKENS = ("END", "FOR", "NEXT", "DATA", "INPUT", "DEL", "DIM", "READ", "GR=",
     "TEXT=", "PR#", "IN#", "CALL", "PLOT", "!", "&", "MGR=", "HGR=", "RIBBON=", "&", "DRAW",
     "XDRAW", "HTAB", "HOME", "ROT=", "SCALE=", "SHLOAD", "TRACE", "NOTRACE", "NORMAL",
@@ -1437,8 +1438,8 @@ AGAT_BASIC_TOKENS = ("END", "FOR", "NEXT", "DATA", "INPUT", "DEL", "DIM", "READ"
     "CLEAR", "GET", "NEW", "TAB(", "TO", "FN", "SPC(", "THEN", "AT", "NOT", "STEP", "+", "-",
     "*", "/", "^", "AND", "OR", ">", "=", "<", "SGN", "INT", "ABS", "USR", "FRE", "SCRN(",
     "PDL", "POS", "SQR", "RND", "LOG", "EXP", "COS", "SIN", "TAN", "ATN", "PEEK", "LEN",
-    "STR" + chr(0xA4), "VAL", "ASC", "CHR" + chr(0xA4), "LEFT" + chr(0xA4),
-    "RIGHT" + chr(0xA4), "MID" + chr(0xA4))
+    "STR" + chr(0x24), "VAL", "ASC", "CHR" + chr(0x24), "LEFT" + chr(0x24),
+    "RIGHT" + chr(0x24), "MID" + chr(0x24))
 
 
 def basic_names(data):
@@ -1509,6 +1510,139 @@ def basic_listing(data):
         at += 1
         lines.append("%d %s" % (number, text.strip(" ")))
     return "".join(line + "\n" for line in lines)
+
+
+BASIC_TOKEN_DIALECTS = ("agat7", "apple2")
+BASIC_TOKEN_KEYWORDS = sorted(AGAT_BASIC_TOKENS, key=len, reverse=True)
+
+
+def basic_upper(text, dialect):
+    """The case BASIC expects outside strings, with Yo deliberately left alone."""
+    output = []
+    for char in text:
+        if "a" <= char <= "z":
+            char = chr(ord(char) - 0x20)
+        elif dialect == "agat7" and "\u0430" <= char <= "\u044f":
+            char = chr(ord(char) - 0x20)
+        output.append(char)
+    return "".join(output)
+
+
+def basic_byte(char, dialect):
+    if char in ("$", "\u00a4"):
+        return 0x24
+    char = basic_upper(char, dialect)
+    if char == "\u0451" and dialect == "agat7":
+        char = "\u0401"
+    if ord(char) < 0x80:
+        return ord(char)
+    try:
+        return AGAT_CHARS.index(char)
+    except ValueError:
+        raise Failure("no Agat character for %s (U+%04X)" % (char, ord(char)))
+
+
+def basic_name_byte(char, dialect):
+    if char == "\u00a4":
+        return 0x24
+    if char == "\u0451" and dialect == "agat7":
+        char = "\u0401"
+    if ord(char) < 0x80:
+        return ord(char)
+    try:
+        return AGAT_CHARS.index(char)
+    except ValueError:
+        raise Failure("no Agat character for %s (U+%04X)" % (char, ord(char)))
+
+
+def basic_tokenize(source, dialect="agat7"):
+    """Tokenize a BASIC listing, using Agat-7's or Apple2's conventions."""
+    if dialect not in BASIC_TOKEN_DIALECTS:
+        raise Failure("unknown BASIC dialect %s" % dialect)
+    names = []
+    program = bytearray()
+    address = 0x801
+    for source_line in source.splitlines():
+        stripped = source_line.strip()
+        if not stripped:
+            continue
+        match = re.match(r"(\d+)\s*(.*)", stripped)
+        if not match:
+            raise Failure("a BASIC line needs a line number: %s" % stripped)
+        number = int(match.group(1))
+        if not 0 <= number <= 0xFFFF:
+            raise Failure("BASIC line number %d is out of range" % number)
+        line = match.group(2)
+        encoded = bytearray()
+        at = 0
+        verbatim = None
+        quoted = False
+        try:
+            while at < len(line):
+                char = line[at]
+                if char == '"':
+                    quoted = not quoted
+                    encoded.append(basic_name_byte(char, dialect))
+                    at += 1
+                    continue
+                if not quoted and verbatim is None and char == "$":
+                    end = at + 1
+                    while end < len(line) and line[end] in "0123456789abcdefABCDEF":
+                        end += 1
+                    if end > at + 1:
+                        encoded.extend(basic_byte(digit, dialect) for digit in line[at:end])
+                        at = end
+                        continue
+                if not quoted and verbatim is None:
+                    keyword = next((word for word in BASIC_TOKEN_KEYWORDS
+                        if basic_upper(line[at:at + len(word)], dialect) == word), None)
+                    if keyword is not None:
+                        index = AGAT_BASIC_TOKENS.index(keyword)
+                        encoded.append(0x80 + index)
+                        at += len(keyword)
+                        if keyword == "REM":
+                            verbatim = "REM"
+                        elif keyword == "DATA":
+                            verbatim = "DATA"
+                        continue
+                if not quoted and verbatim == "DATA" and char == ":":
+                    verbatim = None
+                if not quoted and verbatim is None and (char.isalpha() or ord(char) >= 0x80):
+                    end = at + 1
+                    while end < len(line) and (line[end].isalnum() or ord(line[end]) >= 0x80):
+                        end += 1
+                    name = basic_upper(line[at:end], dialect)
+                    for char in name:
+                        basic_byte(char, dialect)
+                    if len(name) <= 2 and all(ord(char) < 0x80 for char in name):
+                        encoded.extend(basic_byte(char, dialect) for char in name)
+                    elif dialect == "apple2":
+                        raise Failure("Apple2 has no long variable names: %s" % name)
+                    else:
+                        if name not in names:
+                            names.append(name)
+                        index = names.index(name) + 1
+                        encoded.extend((1 + (index >> 8), index & 0xFF))
+                    at = end
+                    continue
+                encoded.append(basic_byte(char, dialect))
+                at += 1
+        except Failure as error:
+            raise Failure("line %d, column %d: %s" % (number, at + 1, error))
+        next_address = address + 5 + len(encoded)
+        program += struct.pack("<HH", next_address, number) + encoded + b"\0"
+        address = next_address
+    program += b"\0\0"
+    table = bytearray()
+    for name in names:
+        encoded = bytearray(basic_name_byte(char, "agat7") & 0x7F for char in name)
+        encoded[-1] |= 0x80
+        table += encoded
+    if table:
+        table.append(0)
+        program += table + struct.pack("<H", len(table) - 1)
+    declared = len(program) + (2 if table else 0)
+    return struct.pack("<H", declared) + program
 
 
 def text_view(data):
@@ -1622,7 +1756,7 @@ class DosEntry:
 
     def __init__(self, where, raw, folder, parent):
         self.where = where
-        self.raw = raw
+        self.raw = bytearray(raw)
         self.folder = folder
         self.parent = parent
         self.positions = []
@@ -1958,7 +2092,7 @@ def unpacked(disk, image_format, source, salvaged):
         meta["files"] = records
         if listings:
             lines.append("  BASIC programs and text files get their text beside them, as"
-                " NAME.txt, to read; pack ignores it")
+                " NAME.txt, to read; --tokenize packs an edited BASIC listing")
     for track in range(tracks):
         for sector in range(SECTORS):
             place = (track, sector)
@@ -2025,8 +2159,9 @@ def packed(read, name, options):
         raise Failure("%s/%s holds %d bytes, where an Agat label has %d"
             % (name, LABEL_DUMP, len(label), AGAT_LABEL_BYTES))
     warnings = []
+    updates = {}
     if meta.get("file_system") == "dos33":
-        write_files(image, tracks, meta, read, name, warnings)
+        updates = write_files(image, tracks, meta, read, name, warnings, options)
     sectors = []
     for track in range(tracks):
         row = []
@@ -2036,7 +2171,7 @@ def packed(read, name, options):
             row.append(Sector(sector_volume(meta, track, physical, options), data,
                 sector_spare(meta, track, physical, data)))
         sectors.append(row)
-    return SectorDisk(sectors, bytes(label)), meta, warnings
+    return SectorDisk(sectors, bytes(label)), meta, warnings, updates
 
 
 def sector_volume(meta, track, physical, options):
@@ -2056,13 +2191,94 @@ def sector_spare(meta, track, physical, data):
     return None
 
 
-def write_files(image, tracks, meta, read, name, warnings):
+def set_sector_free(dos, position, free):
+    track, sector = position
+    at = dos_offset(VTOC_TRACK, 0) + 0x38 + 4 * track
+    bits = dos.image[at] << 8 | dos.image[at + 1]
+    if free:
+        bits |= 1 << sector
+    else:
+        bits &= ~(1 << sector)
+    dos.image[at:at + 2] = bits.to_bytes(2, "big")
+
+
+def allocate_sectors(dos, count):
+    """Allocate free sectors from the end of the disk and mark them used in the VTOC."""
+    positions = []
+    for track in range(dos.tracks - 1, -1, -1):
+        for sector in range(SECTORS - 1, -1, -1):
+            if dos.free(track, sector):
+                positions.append((track, sector))
+                if len(positions) == count:
+                    for position in positions:
+                        set_sector_free(dos, position, False)
+                    dos.image[dos_offset(VTOC_TRACK, 0) + 0x30] = track
+                    dos.image[dos_offset(VTOC_TRACK, 0) + 0x31] = 0xFF
+                    return positions
+    raise Failure("not enough free sectors for %s more" % counted_things("sector", count))
+
+
+def grow_file(dos, entry, record, needed, name, warnings):
+    """Grow a file's data and track/sector lists, or fail if the disk is full."""
+    count = (needed + SECTOR_BYTES - 1) // SECTOR_BYTES
+    old_count = len(entry.positions)
+    if count <= old_count:
+        return False
+    extra_data = count - old_count
+    required_lists = (count + dos.pairs - 1) // dos.pairs
+    extra_lists = max(0, required_lists - len(entry.lists))
+    positions = allocate_sectors(dos, extra_data + extra_lists)
+    entry.positions += positions[:extra_data]
+    entry.lists += positions[extra_data:]
+    if entry.raw[0] == 0 and entry.lists:
+        entry.raw[0:2] = bytes(entry.lists[0])
+    entry.raw[33:35] = struct.pack("<H", count)
+    record["_sectors"] = count
+    for position in entry.lists:
+        dos.claim(position, "a track/sector list of %s" % entry.name)
+    for position in entry.positions:
+        if position is not None:
+            dos.claim(position, "data of %s" % entry.name)
+    warnings.append("%s/%s grew from %s to %s; free sectors were allocated"
+        % (name, record["path"], counted_things("sector", old_count),
+        counted_things("sector", count)))
+    return True
+
+
+def write_track_sector_lists(dos, entry):
+    for index, place in enumerate(entry.lists):
+        block = bytearray(SECTOR_BYTES)
+        if index + 1 < len(entry.lists):
+            block[1:3] = bytes(entry.lists[index + 1])
+        positions = entry.positions[index * dos.pairs:(index + 1) * dos.pairs]
+        for pair, position in enumerate(positions):
+            if position is not None:
+                block[DOS_PAIRS_AT + 2 * pair:DOS_PAIRS_AT + 2 * pair + 2] = bytes(position)
+        at = dos_offset(*place)
+        dos.image[at:at + SECTOR_BYTES] = block
+    track, sector, index = entry.where
+    at = dos_offset(track, sector) + DOS_ENTRIES_AT + index * DOS_ENTRY_BYTES
+    dos.image[at:at + DOS_ENTRY_BYTES] = entry.raw
+
+
+def catalog_dump(dos):
+    lines = []
+    for (track, sector), role in sorted(dos.role.items()):
+        if role != "the VTOC" and "catalog" not in role and "track/sector list" not in role:
+            continue
+        lines.append("# track %d, sector %d: %s" % (track, sector, role))
+        lines += hexdump(dos_sector(dos.image, track, sector), dos_offset(track, sector))
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def write_files(image, tracks, meta, read, name, warnings, options):
     """Write each file of disk.json into the sectors its track/sector lists name."""
     dos = read_dos(image, tracks)
     if dos is None:
         raise Failure("%s: its hex dumps hold no DOS 3.3 catalog, which disk.json says the"
             " disk has" % name)
     entries = {entry.where: entry for entry in dos.entries}
+    updates = {}
     for record in meta.get("files", []):
         if record.get("_deleted") or record.get("_type") == "directory" or "path" not in record:
             continue
@@ -2076,21 +2292,26 @@ def write_files(image, tracks, meta, read, name, warnings):
             raise Failure("%s/%s is missing; pack writes every file of the catalog, so put it"
                 " back" % (name, record["path"]))
         header = bytes.fromhex(record.get("header", ""))
-        # A changed file loses what followed its end (tails.hex), and its length is told anew.
+        listing = record.get("listing")
+        view = read(listing["path"]) if listing else None
+        if view is not None and sha1(view) != listing.get("sha1"):
+            if not options.tokenizer:
+                raise Failure("%s/%s differs from %s: use --tokenize to pack the text, or"
+                    " delete it" % (name, listing["path"], record["path"]))
+            tokenized = basic_tokenize(view.decode("utf-8"), options.tokenizer)
+            header, body = tokenized[:2], tokenized[2:]
+            listing["sha1"] = sha1(basic_listing(header + body).encode("utf-8"))
         changed = sha1(body) != record.get("sha1")
         if changed and header:
             if len(body) > 0xFFFF:
                 raise Failure("%s/%s holds %s bytes, more than DOS can tell in its two bytes of"
                     " length" % (name, record["path"], grouped(len(body))))
-            header = header[:-2] + struct.pack("<H", len(body))
+            declared = len(body) + (2 if basic_names(body) else 0)
+            header = header[:-2] + struct.pack("<H", declared)
         data = header + body
-        room = len(entry.positions) * SECTOR_BYTES
-        if len(data) > room:
-            raise Failure("%s/%s doesn't fit the sectors its file has on the disk: it needs %s"
-                " bytes, and its %s hold %s. A file is written back into its own sectors, as"
-                " the catalog has them, so it can't grow past them." % (name, record["path"],
-                grouped(len(data)), counted_things("sector", len(entry.positions)),
-                grouped(room)))
+        grew = grow_file(dos, entry, record, len(data), name, warnings)
+        if grew:
+            write_track_sector_lists(dos, entry)
         for index, position in enumerate(entry.positions):
             chunk = data[index * SECTOR_BYTES:(index + 1) * SECTOR_BYTES]
             if position is None:
@@ -2103,12 +2324,16 @@ def write_files(image, tracks, meta, read, name, warnings):
             if changed:
                 chunk = chunk.ljust(SECTOR_BYTES, b"\0")
             image[at:at + len(chunk)] = chunk
-        listing = record.get("listing")
-        if listing:
-            view = read(listing["path"])
-            if view is not None and sha1(view) != listing.get("sha1"):
-                warnings.append("%s/%s has changed, but it is only for reading: pack takes %s"
-                    % (name, listing["path"], record["path"]))
+        if changed:
+            updates[record["path"]] = body
+            record["sha1"] = sha1(body)
+            if header:
+                record["header"] = header.hex()
+            updates[DISK_JSON] = None
+        if grew:
+            updates["catalog.hex"] = catalog_dump(dos)
+            updates[DISK_JSON] = None
+    return updates
 
 
 UNPACK_SALVAGE_ADVICE = ("A folder keeps the 256 bytes of each sector, the volume number of its"
@@ -2182,7 +2407,7 @@ def packs_back(contents, image_format, data, disk, options):
     """How the folder packs back into its source's format: a clause, or None when its sectors
     would differ, which is a bug; problems then holds the lines on them."""
     read = contents.get
-    packed_disk, _, _ = packed(read, "the folder", options)
+    packed_disk, _, _, _ = packed(read, "the folder", options)
     product = pack_product(packed_disk, image_format, options, [])
     if product.image == data:
         return "packs back to the same image, byte for byte", []
@@ -2272,7 +2497,7 @@ def pack(folder, target, options):
 
     if not os.path.isdir(name):
         raise Failure("%s is no folder" % name)
-    disk, meta, warnings = packed(read, name, options)
+    disk, meta, warnings, updates = packed(read, name, options)
     target_path = pack_target(name, target, meta.get("format", "dsk"))
     target_format = format_of(target_path)
     if target_format is None:
@@ -2310,8 +2535,15 @@ def pack(folder, target, options):
             return 1
         checked = "; verified: %d sectors as in the folder" % sum(
             len(sectors) for sectors in product.expected)
-    say("%s: %s: %s%s" % (target_path, install(target_path, product.image, options.dry_run),
-        product.description, checked))
+    result = install(target_path, product.image, options.dry_run)
+    if not options.dry_run:
+        for path, data in updates.items():
+            full = os.path.join(name, *path.split("/"))
+            if path == DISK_JSON:
+                data = (json.dumps(meta, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
+            with open(full, "wb") as handle:
+                handle.write(data)
+    say("%s: %s: %s%s" % (target_path, result, product.description, checked))
     return 0
 
 def grouped(number):
@@ -2533,6 +2765,10 @@ def main(argv=None):
         help="when decoding a .nib, .nic or .hfe into a .dsk, .do, .po or .nic, or unpacking"
             " it, write zeros for the sectors that can't be read, and list them, instead of"
             " refusing")
+    parser.add_argument("-t", dest="tokenizer", action="store_const", const="agat7",
+        help="tokenize changed BASIC listings for the Agat-7")
+    parser.add_argument("--tokenize", dest="tokenizer", choices=BASIC_TOKEN_DIALECTS,
+        metavar="DIALECT", help="tokenize changed BASIC listings for agat7 or apple2")
     parser.add_argument("--rate", type=rate_number, metavar="KBPS",
         help="the bit rate to record in an .hfe, in kbit/s, default %d: FlashFloppy sends its"
             " cells at twice that rate, so %d gives the 4 us bits of a Disk II"

@@ -691,11 +691,11 @@ class AgatCharsTest(unittest.TestCase):
 
     def test_codes(self):
         self.assertEqual(len(tool.AGAT_CHARS), 256)
-        # Cyrillic capitals and small letters, Latin ones, the currency sign, two spaces
+        # Cyrillic capitals and small letters, Latin ones, the dollar sign, two spaces
         self.assertEqual(tool.agat_text(bytes([0xE0, 0xFF, 0x60, 0x7F])),
             chars(0x42E, 0x42A, 0x44E, 0x44A))
         self.assertEqual(tool.agat_text(bytes([0xC1, 0x41, 0xA4, 0x20, 0x30])),
-            "Aa" + chars(0xA4) + "  ")
+            "Aa$  ")
         # A heavy arc as a light one, a degree sign, a low ring, a face and a creature as
         # empty squares, and the suits outlined
         self.assertEqual(tool.agat_text(bytes([0x31, 0x9B, 0x9C, 0x80, 0x96])),
@@ -794,20 +794,78 @@ class UnpackPackTest(ToolTest):
         sector = dsk_sector(packed, 18, tool.DOS_ORDER.index(14))
         self.assertEqual(sector, (struct.pack("<H", len(changed)) + changed).ljust(256, b"\0"))
 
-    def test_file_that_outgrows_its_sectors_stops_the_pack(self):
+    def test_file_that_outgrows_its_sectors_allocates_more(self):
         folder, _ = self.unpack("DISK.dsk", dos33_dsk())
         write(os.path.join(folder, "files", "HELLO.A"), HELLO + bytes(300))
-        status, output = self.run_tool("pack", folder, self.path("back.dsk"))
-        self.assertEqual(status, 2)
-        self.assertIn("doesn't fit the sectors its file has on the disk", output)
-        self.assertFalse(os.path.exists(self.path("back.dsk")))
+        packed, output = self.packed(folder, "back.dsk")
+        self.assertIn("grew from 1 sector to 2 sectors", output)
+        with open(os.path.join(folder, "disk.json"), encoding="utf-8") as stream:
+            meta = json.load(stream)
+        self.assertEqual(meta["files"][0]["_sectors"], 2)
+        dos = tool.read_dos(packed, 35)
+        entry = next(entry for entry in dos.entries if entry.where == (17, 15, 0))
+        self.assertEqual(len(entry.positions), 2)
+        self.assertFalse(dos.free(*entry.positions[-1]))
+        with open(os.path.join(folder, "catalog.hex"), encoding="utf-8") as stream:
+            catalog = stream.read()
+        self.assertIn("a track/sector list of HELLO", catalog)
 
-    def test_changed_listing_is_told(self):
+    def test_changed_listing_needs_tokenize(self):
         folder, _ = self.unpack("DISK.dsk", dos33_dsk())
         write(os.path.join(folder, "files", "HELLO.A.txt"), b"10 PRINT \"OTHER\"\n")
-        packed, output = self.packed(folder, "back.dsk")
-        self.assertIn("has changed, but it is only for reading", output)
-        self.assertEqual(packed, dos33_dsk())
+        status, output = self.run_tool("pack", folder, self.path("back.dsk"))
+        self.assertEqual(status, 2)
+        self.assertIn("use --tokenize to pack the text, or delete it", output)
+        self.assertFalse(os.path.exists(self.path("back.dsk")))
+
+    def test_tokenize_changed_listing(self):
+        folder, _ = self.unpack("DISK.dsk", dos33_dsk())
+        source = "10 PRINT \"OTHER\"\n20 END\n"
+        expected = "10 PRINT  \"OTHER\"\n20 END\n"
+        write(os.path.join(folder, "files", "HELLO.A.txt"), source.encode("utf-8"))
+        self.packed(folder, "back.dsk", "-t")
+        body = read(os.path.join(folder, "files", "HELLO.A"))
+        with open(os.path.join(folder, "disk.json"), encoding="utf-8") as stream:
+            meta = json.load(stream)
+        header = bytes.fromhex(meta["files"][0]["header"])
+        self.assertEqual(tool.basic_listing(header + body), expected)
+        self.assertEqual(meta["files"][0]["sha1"], tool.sha1(body))
+        self.assertEqual(meta["files"][0]["listing"]["sha1"], tool.sha1(expected.encode("utf-8")))
+
+    def test_tokenize_case_and_long_names(self):
+        source = "10 longname=1: print longname\n20 \u043f\u0440\u0438\u0432\u0435\u0442=\u0436\n"
+        data = tool.basic_tokenize(source)
+        self.assertEqual(tool.basic_listing(data),
+            "10 LONGNAME=1: PRINT  LONGNAME\n20 \u041f\u0420\u0418\u0412\u0415\u0422=\u0416\n")
+        data = tool.basic_tokenize("10 ab=1: print ab\n", "apple2")
+        self.assertEqual(tool.basic_listing(data), "10 AB=1: PRINT  AB\n")
+
+    def test_tokenize_hex_addresses(self):
+        source = "10 A=PEEK($5FF0)+PEEK($c0b9)+PEEK($FF0)\n"
+        data = tool.basic_tokenize(source)
+        self.assertEqual(tool.basic_listing(data),
+            "10 A= PEEK ($5FF0)+ PEEK ($C0B9)+ PEEK ($FF0)\n")
+
+    def test_tokenize_bad_character_has_position(self):
+        with self.assertRaises(tool.Failure) as caught:
+            tool.basic_tokenize("10 PRINT " + chr(0x1F600) + "\n")
+        message = str(caught.exception)
+        self.assertIn("line 10, column 7", message)
+        self.assertIn("U+1F600", message)
+
+    def test_tokenize_growth_needs_free_sectors(self):
+        folder, _ = self.unpack("DISK.dsk", dos33_dsk())
+        write(os.path.join(folder, "files", "HELLO.A.txt"),
+            ("10 PRINT \"" + "X" * 300 + "\"\n").encode("ascii"))
+        image = bytearray(dos33_dsk())
+        for track in range(35):
+            at = tool.dos_offset(17, 0) + 0x38 + 4 * track
+            image[at:at + 2] = b"\0\0"
+        write(os.path.join(folder, "catalog.hex"), tool.catalog_dump(tool.read_dos(image, 35)))
+        status, output = self.run_tool("pack", "-t", folder, self.path("back.dsk"))
+        self.assertEqual(status, 2)
+        self.assertIn("not enough free sectors", output)
+        self.assertFalse(os.path.exists(self.path("back.dsk")))
 
     def test_label_goes_along(self):
         label = b"AGAT-DISK" + bytes(103) + b"NAME".ljust(16, b"\0")
