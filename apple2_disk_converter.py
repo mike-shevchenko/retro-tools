@@ -74,6 +74,15 @@ that was edited goes back into its sectors, its length told anew and, if it grow
 allocated with a warning; only a full disk stops the pack. Without --tokenize a changed BASIC
 listing stops it too, with a suggestion to use the option or remove the text file. With -t the
 listing is tokenized for the Agat-7; --tokenize apple2 uses Apple2's conventions instead.
+
+Installing the command and Explorer menu:
+
+    apple2-disk-converter install DIRECTORY
+
+install writes the apple2-disk-converter and apple2-disk-converter.cmd wrappers into DIRECTORY
+(put it on PATH to run the tool by name) and, on Windows, adds "Unpack with apple2-disk-converter"
+to the Explorer context menu of .dsk, .do, .po, .nib, .nic and .hfe files for the current user.
+With -n or --dry-run it only prints what it would do.
 """
 # Written with the help of Claude Opus 5.5.
 
@@ -84,6 +93,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import struct
 import sys
 import tempfile
@@ -92,6 +102,7 @@ import textwrap
 PROGRAM = "apple2-disk-converter"
 LINE_WIDTH = 99
 BACKUP_SUFFIX = ".BAK"
+LAUNCHER_NAME = "apple2-disk-converter"
 
 
 class Failure(Exception):
@@ -2751,16 +2762,79 @@ Exit status: 0 when every image or folder was written, 1 when one would have dif
 source and was not written, 2 on any other error."""
 
 
+WIN_MENU_EXTENSIONS = tuple("." + image_format for image_format in FORMATS)
+WIN_MENU_KEY = (r"Software\Classes\SystemFileAssociations\%s\shell"
+    r"\apple2-disk-converter-unpack")
+WIN_MENU_TEXT = "Unpack with " + LAUNCHER_NAME
+
+
+def explorer_menu_command():
+    """The command Explorer runs for a clicked disk image, keeping the console open to read."""
+    return (r'%SystemRoot%\System32\cmd.exe /c ""' + sys.executable + '" "'
+        + os.path.abspath(__file__) + '" unpack "%1" & pause"')
+
+
+def install_menu(dry_run):
+    """Add the Explorer context menu entry for every supported disk format for this user."""
+    if sys.platform != "win32":
+        say("The Explorer context menu is only installed on Windows.")
+        return
+    # winreg exists on Windows alone.
+    import winreg
+    command = explorer_menu_command()
+    for extension in WIN_MENU_EXTENSIONS:
+        if not dry_run:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, WIN_MENU_KEY % extension) as key:
+                winreg.SetValueEx(key, "", 0, winreg.REG_SZ, WIN_MENU_TEXT)
+                with winreg.CreateKey(key, "command") as command_key:
+                    winreg.SetValueEx(command_key, "", 0, winreg.REG_EXPAND_SZ, command)
+        say('%s "%s" for %s files of the current user: %s'
+            % ("Would add" if dry_run else "Added", WIN_MENU_TEXT, extension, command))
+
+
+def install_launcher(arguments, options):
+    """Write the shell and cmd launchers into DIRECTORY and register the Explorer menu."""
+    if len(arguments) != 1:
+        raise UsageError("give the directory in which to write the launchers")
+    directory = os.path.abspath(arguments[0])
+    if not os.path.isdir(directory):
+        raise Failure("%s is not a directory" % directory)
+    dry_run = options.dry_run
+    script = os.path.abspath(__file__)
+    interpreter = os.path.abspath(sys.executable)
+    shell_path = os.path.join(directory, LAUNCHER_NAME)
+    batch_path = os.path.join(directory, LAUNCHER_NAME + ".cmd")
+    say("Launchers: %s and %s" % (shell_path, batch_path))
+    say("Script: %s" % script)
+    if not dry_run:
+        with open(shell_path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write('#!/bin/bash\nexec "$(cygpath -u "%s")" "%s" "$@"\n'
+                % (interpreter, script.replace("\\", "/")))
+        with open(batch_path, "w", encoding="utf-8", newline="\r\n") as handle:
+            handle.write('@"%s" "%s" %%*\n' % (interpreter, script))
+        os.chmod(shell_path, os.stat(shell_path).st_mode
+            | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    path_entries = [os.path.abspath(entry)
+        for entry in os.environ.get("PATH", "").split(os.pathsep) if entry]
+    if os.path.normcase(directory) not in [os.path.normcase(entry) for entry in path_entries]:
+        say("Note: %s is not on PATH, so %s will not be found by name yet."
+            % (directory, LAUNCHER_NAME))
+    install_menu(dry_run)
+    say("Dry run, nothing written." if dry_run else "Installed %s." % LAUNCHER_NAME)
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog=PROGRAM, description=__doc__,
         usage="%(prog)s [options] SOURCE... [[TARGET].]EXT\n"
             "       %(prog)s unpack [options] IMAGE...\n"
-            "       %(prog)s pack [options] FOLDER [[TARGET].]EXT",
+            "       %(prog)s pack [options] FOLDER [[TARGET].]EXT\n"
+            "       %(prog)s install [options] DIRECTORY",
         formatter_class=lambda prog: argparse.RawDescriptionHelpFormatter(prog, width=LINE_WIDTH),
         epilog=EXIT_STATUS)
     parser.add_argument("paths", nargs="+", metavar="PATH",
         help="the sources, then the target, or just its extension; or unpack and the images;"
-            " or pack, the folder and the target")
+            " or pack, the folder and the target; or install and the launcher directory")
     parser.add_argument("--volume", type=volume_number, metavar="N",
         help="the volume number to write into every address field of a disk made from a .dsk,"
             " .do or .po; by default, the one in the disk's DOS 3.3 catalog, else %d"
@@ -2778,7 +2852,7 @@ def main(argv=None):
             " cells at twice that rate, so %d gives the 4 us bits of a Disk II"
             % (DEFAULT_RATE_KBPS, DEFAULT_RATE_KBPS))
     parser.add_argument("-n", "--dry-run", action="store_true",
-        help="convert and verify, but write nothing")
+        help="convert and verify, or show what install would do, but write nothing")
     parser.add_argument("--no-verify", dest="verify", action="store_false",
         help="don't read the image back to compare it with the source")
     # Options may stand anywhere, after unpack or pack too.
@@ -2787,7 +2861,7 @@ def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
-    verb = options.paths[0] if options.paths[0] in ("unpack", "pack") else None
+    verb = options.paths[0] if options.paths[0] in ("unpack", "pack", "install") else None
     try:
         if verb == "unpack":
             jobs = [(unpack, (source, options)) for source in unpack_jobs(options.paths[1:],
@@ -2795,6 +2869,10 @@ def main(argv=None):
         elif verb == "pack":
             jobs = [(pack, (folder, target, options))
                 for folder, target in pack_jobs(options.paths[1:], options)]
+        elif verb == "install":
+            if len(options.paths) != 2:
+                raise UsageError("give the directory in which to write the launchers")
+            jobs = [(install_launcher, (options.paths[1:], options))]
         else:
             jobs = [(convert, (conversion, options))
                 for conversion in conversions_of(options.paths, options)]

@@ -20,10 +20,12 @@ import json
 import os
 import random
 import shutil
+import stat
 import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -960,6 +962,81 @@ class UnpackPackTest(ToolTest):
         status, output = self.run_tool("unpack", source)
         self.assertEqual(status, 2)
         self.assertIn("move one of them away", output)
+
+
+class InstallTest(ToolTest):
+
+    def fake_registry(self):
+        registry = mock.Mock()
+        registry.HKEY_CURRENT_USER = object()
+        registry.REG_SZ = 1
+        registry.REG_EXPAND_SZ = 2
+        keys = []
+        for _ in tool.WIN_MENU_EXTENSIONS:
+            key, command_key = mock.MagicMock(), mock.MagicMock()
+            key.__enter__.return_value = key
+            command_key.__enter__.return_value = command_key
+            keys.extend((key, command_key))
+        registry.CreateKey.side_effect = keys
+        return registry, keys
+
+    def test_install_writes_launchers_and_explorer_menu(self):
+        registry, keys = self.fake_registry()
+        with mock.patch.dict(sys.modules, {"winreg": registry}), mock.patch.object(
+                tool.sys, "platform", "win32"):
+            status, output = self.run_tool("install", self.directory)
+        self.assertEqual(status, 0, output)
+        shell_path = self.path(tool.LAUNCHER_NAME)
+        batch_path = self.path(tool.LAUNCHER_NAME + ".cmd")
+        with open(shell_path, "rb") as handle:
+            shell = handle.read()
+        self.assertNotIn(b"\r", shell)
+        self.assertIn(sys.executable.encode(), shell)
+        self.assertIn(os.path.abspath(tool.__file__).replace("\\", "/").encode(), shell)
+        if os.name == "posix":
+            self.assertTrue(os.stat(shell_path).st_mode & stat.S_IXUSR)
+        with open(batch_path, "rb") as handle:
+            batch = handle.read()
+        self.assertTrue(batch.endswith(b"\r\n"))
+        self.assertNotIn(b"\n", batch[:-2])
+        self.assertIn(sys.executable.encode(), batch)
+        self.assertIn(os.path.abspath(tool.__file__).encode(), batch)
+        paths = [call.args[1] for call in registry.CreateKey.call_args_list]
+        self.assertEqual(paths[::2],
+            [tool.WIN_MENU_KEY % extension for extension in tool.WIN_MENU_EXTENSIONS])
+        self.assertEqual(paths[1::2], ["command"] * len(tool.WIN_MENU_EXTENSIONS))
+        values = registry.SetValueEx.call_args_list
+        self.assertEqual(len(values), 2 * len(tool.WIN_MENU_EXTENSIONS))
+        for index, extension in enumerate(tool.WIN_MENU_EXTENSIONS):
+            self.assertEqual(values[2 * index].args[4], tool.WIN_MENU_TEXT)
+            command = values[2 * index + 1].args[4]
+            self.assertIn('unpack "%1" & pause', command)
+            self.assertIn(os.path.abspath(tool.__file__), command)
+            self.assertIn(extension, output)
+
+    def test_install_dry_run_writes_nothing(self):
+        registry, _ = self.fake_registry()
+        with mock.patch.dict(sys.modules, {"winreg": registry}), mock.patch.object(
+                tool.sys, "platform", "win32"):
+            status, output = self.run_tool("install", self.directory, "--dry-run")
+        self.assertEqual(status, 0, output)
+        self.assertIn("Dry run", output)
+        self.assertEqual(os.listdir(self.directory), [])
+        registry.CreateKey.assert_not_called()
+
+    def test_install_posix_skips_explorer_menu(self):
+        with mock.patch.object(tool.sys, "platform", "linux"):
+            status, output = self.run_tool("install", self.directory)
+        self.assertEqual(status, 0, output)
+        self.assertIn("only installed on Windows", output)
+        self.assertTrue(os.path.isfile(self.path(tool.LAUNCHER_NAME + ".cmd")))
+
+    def test_install_rejects_bad_arguments(self):
+        for args in (("install",), ("install", self.directory, "extra"),
+                ("install", self.path("missing"))):
+            status, output = self.run_tool(*args)
+            self.assertEqual(status, 2, args)
+            self.assertIn("directory", output)
 
 
 if __name__ == "__main__":
