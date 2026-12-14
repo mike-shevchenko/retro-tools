@@ -1511,7 +1511,8 @@ def basic_listing(data):
                     # An operator stands between its operands as the characters do.
                     text = text.rstrip(" ") + word
                 else:
-                    text = text.rstrip(" ") + " " + word + ("" if word.endswith("(") else " ")
+                    text = text.rstrip(" ") + " " + word + (
+                        "" if word.endswith("(") or word in ("DATA", "REM") else " ")
                 verbatim = word in ("REM", "DATA")
             else:
                 char = AGAT_CHARS[byte if byte >= 0x80 else byte | 0x80]
@@ -1525,6 +1526,14 @@ def basic_listing(data):
 
 BASIC_TOKEN_DIALECTS = ("agat7", "apple2")
 BASIC_TOKEN_KEYWORDS = sorted(AGAT_BASIC_TOKENS, key=len, reverse=True)
+ASM_MNEMONICS = frozenset((
+    "ADC", "AND", "ASL", "BCC", "BCS", "BEQ", "BIT", "BMI", "BNE", "BPL",
+    "BRK", "BVC", "BVS", "CLC", "CLD", "CLI", "CLV", "CMP", "CPX", "CPY",
+    "DEC", "DEX", "DEY", "EOR", "INC", "INX", "INY", "JMP", "JSR", "LDA",
+    "LDX", "LDY", "LSR", "NOP", "ORA", "PHA", "PHP", "PLA", "PLP", "ROL",
+    "ROR", "RTI", "RTS", "SBC", "SEC", "SED", "SEI", "STA", "STX", "STY",
+    "TAX", "TAY", "TSX", "TXA", "TXS", "TYA",
+))
 
 
 def basic_upper(text, dialect):
@@ -1566,6 +1575,168 @@ def basic_name_byte(char, dialect):
         raise Failure("no Agat character for %s (U+%04X)" % (char, ord(char)))
 
 
+class _LineTokenizer:
+    """The Agat-7 ROM line tokenizer ($D0E2 and $D81B): spaces are skipped outside
+    strings, REM, DATA and assembler comments; every identifier of 2+ letters or digits
+    goes into the program's name table, with a trailing '$' or '%' kept inline."""
+
+    def __init__(self, line, names, dialect):
+        self.line = line
+        self.names = names
+        self.dialect = dialect
+        self.at = 0
+        self.encoded = bytearray()
+
+    def skip_spaces(self):
+        while self.at < len(self.line) and self.line[self.at] in " \t":
+            self.at += 1
+
+    def emit_char(self, char):
+        self.encoded.append(basic_byte(char, self.dialect))
+
+    def string(self):
+        self.emit_char('"')
+        self.at += 1
+        while self.at < len(self.line):
+            char = self.line[self.at]
+            self.emit_char(char)
+            self.at += 1
+            if char == '"':
+                break
+
+    def hex_literal(self):
+        end = self.at + 1
+        while end < len(self.line) and self.line[end] in "0123456789abcdefABCDEF":
+            end += 1
+        for char in self.line[self.at:end]:
+            self.emit_char(char)
+        self.at = end
+
+    def identifier(self):
+        end = self.at + 1
+        while end < len(self.line) and (self.line[end].isalnum()
+                or ord(self.line[end]) >= 0x80):
+            end += 1
+        name = basic_upper(self.line[self.at:end], self.dialect)
+        for char in name:
+            basic_byte(char, self.dialect)
+        if (len(name) == 1 or (self.dialect == "apple2" and len(name) == 2)) \
+                and all(ord(char) < 0x80 for char in name):
+            for char in name:
+                self.emit_char(char)
+        elif self.dialect == "apple2":
+            raise Failure("Apple2 has no long variable names: %s" % name)
+        else:
+            if name not in self.names:
+                self.names.append(name)
+            index = self.names.index(name) + 1
+            self.encoded.extend((1 + (index >> 8), index & 0xFF))
+        self.at = end
+        if self.dialect == "agat7" and self.at < len(self.line) \
+                and self.line[self.at] in "$%":
+            self.emit_char(self.line[self.at])
+            self.at += 1
+
+    def keyword(self, allow_bang=True):
+        if self.line[self.at] == "?":
+            word, length = "PRINT", 1
+        else:
+            word = next((candidate for candidate in BASIC_TOKEN_KEYWORDS
+                if (allow_bang or candidate != "!")
+                and basic_upper(self.line[self.at:self.at + len(candidate)], self.dialect)
+                == candidate), None)
+            length = len(word) if word is not None else 0
+        if word is None:
+            return None
+        self.encoded.append(0x80 + AGAT_BASIC_TOKENS.index(word))
+        self.at += length
+        return word
+
+    def verbatim_rem(self):
+        self.skip_spaces()
+        while self.at < len(self.line):
+            self.emit_char(self.line[self.at])
+            self.at += 1
+
+    def verbatim_data(self):
+        quoted = False
+        while self.at < len(self.line):
+            char = self.line[self.at]
+            if char == ":" and not quoted:
+                return
+            self.emit_char(char)
+            self.at += 1
+            if char == '"':
+                quoted = not quoted
+
+    def span(self, stop_colon=False, asm_operand=False):
+        while True:
+            self.skip_spaces()
+            if self.at >= len(self.line):
+                return
+            char = self.line[self.at]
+            if stop_colon and (char == ":" or (asm_operand and char in "!;")):
+                return
+            if char == '"':
+                self.string()
+            elif char == "$" and self.at + 1 < len(self.line) \
+                    and self.line[self.at + 1] in "0123456789abcdefABCDEF":
+                self.hex_literal()
+            else:
+                word = self.keyword(allow_bang=not asm_operand)
+                if word == "REM":
+                    self.verbatim_rem()
+                    return
+                if word == "DATA":
+                    self.verbatim_data()
+                elif word == "!":
+                    self.assembler()
+                elif word is not None:
+                    continue
+                elif char.isalpha() or ord(char) >= 0x80:
+                    self.identifier()
+                else:
+                    self.emit_char(char)
+                    self.at += 1
+
+    def assembler(self):
+        while True:
+            self.skip_spaces()
+            if self.at >= len(self.line):
+                return
+            word = self.line[self.at:self.at + 3]
+            if len(word) == 3 and word.isascii() and word.upper() in ASM_MNEMONICS:
+                for char in basic_upper(word, self.dialect):
+                    self.emit_char(char)
+                self.at += 3
+                self.span(stop_colon=True, asm_operand=True)
+                if self.at < len(self.line) and self.line[self.at] == ";":
+                    self.emit_char(";")
+                    self.at += 1
+                    while self.at < len(self.line) and self.line[self.at] not in "!:":
+                        self.emit_char(self.line[self.at])
+                        self.at += 1
+                if self.at < len(self.line) and self.line[self.at] == ":":
+                    self.emit_char(":")
+                    self.at += 1
+                    return
+                return
+            if self.line[self.at] == "!":
+                self.emit_char("!")
+                self.at += 1
+                continue
+            self.span(stop_colon=True)
+            if self.at < len(self.line) and self.line[self.at] == ":":
+                self.emit_char(":")
+                self.at += 1
+                continue
+            return
+
+    def run(self):
+        self.span()
+        return self.encoded
+
+
 def basic_tokenize(source, dialect="agat7"):
     """Tokenize a BASIC listing, using Agat-7's or Apple2's conventions."""
     if dialect not in BASIC_TOKEN_DIALECTS:
@@ -1583,63 +1754,11 @@ def basic_tokenize(source, dialect="agat7"):
         number = int(match.group(1))
         if not 0 <= number <= 0xFFFF:
             raise Failure("BASIC line number %d is out of range" % number)
-        line = match.group(2)
-        encoded = bytearray()
-        at = 0
-        verbatim = None
-        quoted = False
+        tokenizer = _LineTokenizer(match.group(2), names, dialect)
         try:
-            while at < len(line):
-                char = line[at]
-                if char == '"':
-                    quoted = not quoted
-                    encoded.append(basic_name_byte(char, dialect))
-                    at += 1
-                    continue
-                if not quoted and verbatim is None and char == "$":
-                    end = at + 1
-                    while end < len(line) and line[end] in "0123456789abcdefABCDEF":
-                        end += 1
-                    if end > at + 1:
-                        encoded.extend(basic_byte(digit, dialect) for digit in line[at:end])
-                        at = end
-                        continue
-                if not quoted and verbatim is None:
-                    keyword = next((word for word in BASIC_TOKEN_KEYWORDS
-                        if basic_upper(line[at:at + len(word)], dialect) == word), None)
-                    if keyword is not None:
-                        index = AGAT_BASIC_TOKENS.index(keyword)
-                        encoded.append(0x80 + index)
-                        at += len(keyword)
-                        if keyword == "REM":
-                            verbatim = "REM"
-                        elif keyword == "DATA":
-                            verbatim = "DATA"
-                        continue
-                if not quoted and verbatim == "DATA" and char == ":":
-                    verbatim = None
-                if not quoted and verbatim is None and (char.isalpha() or ord(char) >= 0x80):
-                    end = at + 1
-                    while end < len(line) and (line[end].isalnum() or ord(line[end]) >= 0x80):
-                        end += 1
-                    name = basic_upper(line[at:end], dialect)
-                    for char in name:
-                        basic_byte(char, dialect)
-                    if len(name) <= 2 and all(ord(char) < 0x80 for char in name):
-                        encoded.extend(basic_byte(char, dialect) for char in name)
-                    elif dialect == "apple2":
-                        raise Failure("Apple2 has no long variable names: %s" % name)
-                    else:
-                        if name not in names:
-                            names.append(name)
-                        index = names.index(name) + 1
-                        encoded.extend((1 + (index >> 8), index & 0xFF))
-                    at = end
-                    continue
-                encoded.append(basic_byte(char, dialect))
-                at += 1
+            encoded = tokenizer.run()
         except Failure as error:
-            raise Failure("line %d, column %d: %s" % (number, at + 1, error))
+            raise Failure("line %d, column %d: %s" % (number, tokenizer.at + 1, error))
         next_address = address + 5 + len(encoded)
         program += struct.pack("<HH", next_address, number) + encoded + b"\0"
         address = next_address

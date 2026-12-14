@@ -750,6 +750,115 @@ class BasicListingTest(unittest.TestCase):
         self.assertEqual(tool.basic_listing(data), "10 PRINT LONGNAME\n")
 
 
+class BasicTokenizerTest(unittest.TestCase):
+    """The Agat-7 ROM tokenizer rules, checked against its byte encodings."""
+
+    def body(self, source):
+        return tool.basic_tokenize(source, "agat7")[2:]
+
+    def test_spaces_outside_strings_are_skipped(self):
+        self.assertEqual(self.body('10  PRINT  "A B" : A = 1\n'),
+            bytes.fromhex("10 08 0a 00 ba 22 41 20 42 22 3a 41 d0 31 00 00 00"))
+
+    def test_question_mark_is_print(self):
+        self.assertEqual(self.body('10 ? "HI"\n'),
+            bytes.fromhex("0b 08 0a 00 ba 22 48 49 22 00 00 00"))
+
+    def test_rem_and_data_verbatim_spacing(self):
+        self.assertEqual(self.body("10 REM  A: B!C\n"),
+            bytes.fromhex("0d 08 0a 00 b2 41 3a 20 42 21 43 00 00 00"))
+        self.assertEqual(self.body('20 DATA  1, "A:B", X:PRINT "Y"\n'),
+            bytes.fromhex("19 08 14 00 83 20 20 31 2c 20 22 41 3a 42 22 2c 20 58 3a ba 22 59 22 00 00 00"))
+
+    def test_keyword_matching_is_greedy(self):
+        data = tool.basic_tokenize("10 ORANGE=1:PRINTA=2:IFX=3\n")
+        self.assertEqual(tool.basic_names(data), ["ANGE"])
+        self.assertEqual(self.body("10 ORANGE=1:PRINTA=2:IFX=3\n"),
+            bytes.fromhex("15 08 0a 00 ce 01 01 d0 31 3a ba 41 d0 32 3a ad 58 d0 33 00 00 00"
+                " 41 4e 47 c5 00 04 00"))
+
+    def test_long_name_rules(self):
+        data = tool.basic_tokenize('10 A=1:B$="X":AB=2:A1=3:AB$="Y":A%=4\n')
+        self.assertEqual(tool.basic_names(data), ["AB", "A1"])
+        self.assertEqual(self.body('10 A=1:B$="X":AB=2:A1=3:AB$="Y":A%=4\n'), bytes.fromhex(
+            "27 08 0a 00 41 d0 31 3a 42 24 d0 22 58 22 3a 01 01 d0 32 3a 01 02 d0 33 3a"
+            " 01 01 24 d0 22 59 22 3a 41 25 d0 34 00 00 00 41 c2 41 b1 00 04 00"))
+
+    def test_inline_asm_minimal_loop(self):
+        source = "10 *$6000:\n20 !LOOP:LDA#0\n30 !BNELOOP\n40 !RTS\n50 !:\n60 END\n"
+        data = tool.basic_tokenize(source)
+        self.assertEqual(tool.basic_names(data), ["LOOP"])
+        self.assertEqual(self.body(source), bytes.fromhex(
+            "0d 08 0a 00 ca 24 36 30 30 30 3a 00"
+            " 1b 08 14 00 8e 01 01 3a 4c 44 41 23 30 00"
+            " 26 08 1e 00 8e 42 4e 45 01 01 00"
+            " 2f 08 28 00 8e 52 54 53 00"
+            " 36 08 32 00 8e 3a 00"
+            " 3c 08 3c 00 80 00 00 00"
+            " 4c 4f 4f d0 00 04 00"))
+
+    def test_inline_asm_forward_and_backward_branches(self):
+        body = self.body("10 !BEGIN:LDA#1!BEQDONE!BNEBEGIN\n20 !DONE:RTS\n30 !JSRSUB\n40 !SUB:RTS\n")
+        self.assertIn(bytes.fromhex("8e 01 01 3a 4c 44 41 23 31 8e 42 45 51 01 02 8e 42 4e 45 01 01"), body)
+        self.assertIn(bytes.fromhex("8e 01 02 3a 52 54 53"), body)
+        self.assertIn(bytes.fromhex("8e 4a 53 52 01 03"), body)
+        self.assertIn(bytes.fromhex("8e 01 03 3a 52 54 53"), body)
+
+    def test_inline_asm_label_starting_with_mnemonic(self):
+        # The ROM matches 6502 mnemonics greedily, so START splits as STA + RT.
+        self.assertEqual(self.body("10 !START:LDA#1\n20 !BNELOOP\n"),
+            bytes.fromhex("11 08 0a 00 8e 53 54 41 01 01 3a 01 02 23 31 00"
+                " 1c 08 14 00 8e 42 4e 45 01 03 00 00 00"
+                " 52 d4 4c 44 c1 4c 4f 4f d0 00 09 00"))
+
+    def test_inline_asm_keyword_colliding_mnemonics(self):
+        self.assertEqual(self.body("10 !AND#$0F!ORA#$80!EOR#1!ASL!LSR!ROL!ROR!BIT$20\n"),
+            bytes.fromhex("33 08 0a 00 8e 41 4e 44 23 24 30 46 8e 4f 52 41 23 24 38 30"
+                " 8e 45 4f 52 23 31 8e 41 53 4c 8e 4c 53 52 8e 52 4f 4c 8e 52 4f 52 8e 42 49 54 24 32 30 00 00 00"))
+
+    def test_inline_asm_short_labels_and_indexed(self):
+        self.assertEqual(self.body("10 !M:LDA$E0,X!STA$3100,X!INX!CPX#$20!BNEM\n"),
+            bytes.fromhex("2d 08 0a 00 8e 4d 3a 4c 44 41 24 45 30 2c 58 8e 53 54 41 24 33 31 30 30 2c 58"
+                " 8e 49 4e 58 8e 43 50 58 23 24 32 30 8e 42 4e 45 4d 00 00 00"))
+
+    def test_inline_asm_expressions_in_operands(self):
+        self.assertEqual(self.body("10 !STA$C089+PEEK($B7E9)!ADC#8-1!JMP(LOOP)\n20 !LOOP:RTS\n"),
+            bytes.fromhex("28 08 0a 00 8e 53 54 41 24 43 30 38 39 c8 e2 28 24 42 37 45 39 29"
+                " 8e 41 44 43 23 38 c9 31 8e 4a 4d 50 28 01 01 29 00"
+                " 34 08 14 00 8e 01 01 3a 52 54 53 00 00 00"
+                " 4c 4f 4f d0 00 04 00"))
+
+    def test_inline_asm_literal_bytes_and_end(self):
+        self.assertEqual(self.body("10 !$2C\n20 !:\n30 !LDA#0:!PRINT \"OK\"\n"),
+            bytes.fromhex("0a 08 0a 00 8e 24 32 43 00"
+                " 11 08 14 00 8e 3a 00"
+                " 23 08 1e 00 8e 4c 44 41 23 30 3a 8e ba 22 4f 4b 22 00 00 00"))
+
+    def test_inline_asm_semicolon_comment(self):
+        data = tool.basic_tokenize("10 !LDA#0;NOTE!$2C\n")
+        self.assertEqual(tool.basic_names(data), [])
+        self.assertEqual(self.body("10 !LDA#0;NOTE!$2C\n"),
+            bytes.fromhex("15 08 0a 00 8e 4c 44 41 23 30 3b 4e 4f 54 45 8e 24 32 43 00 00 00"))
+
+    def test_listing_round_trip_preserves_bytes(self):
+        source = ('10 A=1:LONGNAME=2:B$="HI"\n'
+            '20 PRINT "HELLO";A+1;PEEK($C089)\n'
+            '30 DATA  1,2,"HI":REM COMMENT\n'
+            '40 *$6000:\n'
+            '50 !LOOP:LDA#0\n'
+            '60 !BNELOOP\n'
+            '70 !WTFR:JSRFIN\n'
+            '80 !STA$C089+PEEK($B7E9)\n'
+            '90 !ADC#8-1\n'
+            '100 !JMP(LOOP)\n'
+            '110 !$2C\n'
+            '120 !:\n'
+            '130 END\n')
+        once = tool.basic_tokenize(source)
+        twice = tool.basic_tokenize(tool.basic_listing(once))
+        self.assertEqual(twice, once)
+
+
 class UnpackPackTest(ToolTest):
     """Images unpacked into folders and packed back."""
 
@@ -823,7 +932,7 @@ class UnpackPackTest(ToolTest):
     def test_tokenize_changed_listing(self):
         folder, _ = self.unpack("DISK.dsk", dos33_dsk())
         source = "10 PRINT \"OTHER\"\n20 END\n"
-        expected = "10 PRINT  \"OTHER\"\n20 END\n"
+        expected = "10 PRINT \"OTHER\"\n20 END\n"
         write(os.path.join(folder, "files", "HELLO.A.txt"), source.encode("utf-8"))
         self.packed(folder, "back.dsk", "-t")
         body = read(os.path.join(folder, "files", "HELLO.A"))
@@ -838,9 +947,9 @@ class UnpackPackTest(ToolTest):
         source = "10 longname=1: print longname\n20 \u043f\u0440\u0438\u0432\u0435\u0442=\u0436\n"
         data = tool.basic_tokenize(source)
         self.assertEqual(tool.basic_listing(data),
-            "10 LONGNAME=1: PRINT  LONGNAME\n20 \u041f\u0420\u0418\u0412\u0415\u0422=\u0416\n")
+            "10 LONGNAME=1: PRINT LONGNAME\n20 \u041f\u0420\u0418\u0412\u0415\u0422=\u0416\n")
         data = tool.basic_tokenize("10 ab=1: print ab\n", "apple2")
-        self.assertEqual(tool.basic_listing(data), "10 AB=1: PRINT  AB\n")
+        self.assertEqual(tool.basic_listing(data), "10 AB=1: PRINT AB\n")
 
     def test_tokenize_hex_addresses(self):
         source = "10 A=PEEK($5FF0)+PEEK($c0b9)+PEEK($FF0)\n"

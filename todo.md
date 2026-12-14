@@ -1,4 +1,8 @@
-# Preserve Agat BASIC inline assembler in `--tokenize`
+# Preserve Agat BASIC inline assembler in `--tokenize` (fixed 2026-12-14)
+
+Fixed in `apple2_conv.py` by mirroring the Agat-7 ROM line tokenizer (`$D0E2` and `$D81B` in interpreter bank 1, mnemonic check `$D800`): raw 3-letter 6502 mnemonics after `!`, labels of any length via the program's name table, skipped spaces outside strings/`REM`/`DATA`/`;` comments, and BASIC expressions (`+`, `PEEK()`) kept tokenized inside operands. Covered by `BasicTokenizerTest` in `tests/test_apple2_conv.py` and verified byte for byte against SuperDOS in eCat3 plus a live `RUN` of a `LOOP` program.
+
+---
 
 ## Symptom
 

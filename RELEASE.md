@@ -5,6 +5,7 @@ At a glance: **NMIFREQ.hfe / NMIFREQ.nic** - new automatic Agat-7 NMI frequency 
 Commits since v1.1:
 ```
 apple2-disk-converter: add BASIC tokenizing and catalog growth
+apple2-conv: match the Agat-7 ROM tokenizer including inline assembler labels
 apple2-disk-converter: don't repeat type extension already in catalog name
 apple2-disk-converter: use installed command name in help
 apple2-disk-converter: add install verb for launchers and Explorer menu
@@ -30,7 +31,7 @@ It supports such formats as .dsk, .do and .po, .nib, .nic and .hfe. It currently
 
 New in 1.2:
 - `unpack IMAGE...` writes `IMAGE.files/` with the DOS 3.3 files under `files/`, readable text beside BASIC and text files (`NAME.txt`), and hex dumps of the boot, catalog, unused sectors and tails; `pack FOLDER [[TARGET].]EXT` packs the folder back, verifying the result sector by sector.
-- `pack --tokenize agat7|apple2` (or `-t` for Agat-7) compiles an edited `NAME.A.txt` BASIC listing back into its tokenized `NAME.A` file, and automatically allocates free disk sectors when a file grows beyond its original size.
+- `pack --tokenize agat7|apple2` (or `-t` for Agat-7) compiles an edited `NAME.A.txt` BASIC listing back into its tokenized `NAME.A` file, and automatically allocates free disk sectors when a file grows beyond its original size. For Agat-7 the tokenizer matches the machine's ROM byte for byte, including inline assembler lines (`!`) with ordinary labels, forward/backward branches, mnemonics that overlap BASIC keywords (`AND`, `ORA`, `ASL`), and expressions such as `PEEK()` in operands.
 - Catalog names that already end in their DOS type extension (such as `README.T`) no longer get a doubled extension on unpack.
 - `apple2-conv install DIRECTORY` writes the `apple2-conv` bash and `.cmd` launchers into `DIRECTORY` and, on Windows, adds `Unpack with apple2-conv` to the Explorer context menu of `.dsk`, `.do`, `.po`, `.nib`, `.nic` and `.hfe` files for the current user (no administrator rights required; on other systems it prints that the menu is Windows-only). Use `-n` / `--dry-run` to preview.
 
