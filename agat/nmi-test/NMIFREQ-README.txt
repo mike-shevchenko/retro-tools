@@ -5,7 +5,7 @@ Files:
 - NMIFREQ.nic - SDISK// nibble image (35 tracks x 16 sectors). For SDISK// (which does not read HFE) and newer FlashFloppy Apple II builds.
 
 Usage:
-Boot the disk on an Agat-7 with SuperDOS. The measurement runs automatically in about 5-6 seconds, followed by about 10-15 seconds of saving the report files, without a stopwatch, beeps or graphics. The final screen then remains static indefinitely; reset the machine to leave the test.
+Boot the disk on an Agat-7 with SuperDOS. The measurement runs automatically in about 5-6 seconds, followed by about 20-30 seconds of saving the report files, without a stopwatch, beeps or graphics. The final screen then remains static indefinitely; reset the machine to leave the test.
 
 The test measures:
 1. 128 NMI events and counts exact IRQ low-pulse edges using CLI; NOP; SEI polling.
@@ -18,16 +18,16 @@ The final 32x32 screen shows the main text in green and the numeric results in b
 - NMI events per 10 IRQ pulses.
 
 Saved files on the diskette:
-- FREQREP.T (text): the exact 25-line text of the results screen.
+- REPORT.T (text): the exact 25-line text of the results screen.
 - NMISRC.T (text): the full assembly source of the machine-code probe.
 - README.T (text): a brief Russian guide to the files and the boot chain.
-- FREQLOG.B (binary, 256 bytes): raw counters and vectors.
+- LOG.B (binary, 256 bytes): raw counters and vectors.
 
 Disk write status:
-- Yellow: results saved to FREQLOG.B and FREQREP.T.
+- Yellow: results saved to LOG.B and REPORT.T.
 - Red: write error (e.g. write-protected or full disk).
 
-FREQLOG.B layout:
+LOG.B layout:
 $00-$0F: original $03F0-$03FF
 $10-$15: original $FFFA-$FFFF
 $16: initial processor status

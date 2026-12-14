@@ -28,7 +28,7 @@ RATIO_AVG = $3124
 FRAME_X10 = $3126
 CYC_PER_NMI = $3128
 NMI_HZ = $312A
-WRITE_OK = $3000
+WRITE_OK = $3214
 
 P0 = $E0
 P1 = $E2
@@ -54,8 +54,8 @@ render_final:
     JMP final_screen
 wait_key:
     JMP key_loop
-write_text:
-    JMP dump_text_file
+patch_type:
+    JMP do_dump_row
 
 main_init:
     LDX #0
@@ -201,33 +201,37 @@ dump_col_loop:
     STA (P1),Y
     RTS
 
-dump_text_file:
-    LDA $E0
-    PHA
-    LDA $E1
-    PHA
+do_dump_row:
     LDA #<TEXT_BUF
-    STA $E0
+    STA P0
     LDA #>TEXT_BUF
-    STA $E1
+    STA P0+1
+    LDX ROW_IDX
+    BEQ row_ptr_ready
+row_add_loop:
+    CLC
+    LDA P0
+    ADC #33
+    STA P0
+    LDA P0+1
+    ADC #0
+    STA P0+1
+    DEX
+    BNE row_add_loop
+row_ptr_ready:
     LDY #0
-dump_out_loop:
-    LDA ($E0),Y
-    BEQ dump_out_done
+row_out_loop:
+    LDA (P0),Y
     JSR cout_csw
     INY
-    BNE dump_out_loop
-    INC $E1
-    BNE dump_out_loop
-dump_out_done:
-    PLA
-    STA $E1
-    PLA
-    STA $E0
+    CPY #33
+    BNE row_out_loop
     RTS
 
 cout_csw:
     JMP ($0036)
+
+ROW_IDX = $3210
 
 nmi_handler:
     INC NMI_COUNT
@@ -1012,8 +1016,8 @@ row24: .row "", $2A
 
 str_ok: .str "OK"
 str_saving: .str "ИДЕТ ЗАПИСЬ РЕЗУЛЬТАТОВ"
-str_write_ok: .str "ЗАПИСАНЫ FREQLOG.B И FREQREP.T"
-str_write_err: .str "ОШИБКА ЗАПИСИ FREQLOG.B!"
+str_write_ok: .str "ЗАПИСАНЫ LOG.B И REPORT.T"
+str_write_err: .str "ОШИБКА ЗАПИСИ LOG.B!"
 
 buf_num = $5300
 TEXT_BUF = $5400

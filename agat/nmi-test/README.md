@@ -4,11 +4,11 @@ An automatic probe that measures the Agat-7 NMI frequency against the hardware I
 
 ## Files
 
-- `nmifreq.asm` - the 6502 machine-code probe loaded at `$6000`. It runs three measurement phases, draws the 32x32 text report (green text, white numbers, cyan saving indicator, yellow or red write status) and dumps the 25-line screen text through the `CSW` vector (`$36/$37`) after SuperDOS `WRITE FREQREP.T`.
+- `nmifreq.asm` - the 6502 machine-code probe loaded at `$6000`. It runs three measurement phases, draws the 32x32 text report (green text, white numbers, cyan saving indicator, yellow or red write status) and copies the 25-line report text into a buffer at `$5400`. `AUTOEXEC` then writes `REPORT.T` one 33-byte row per `CALL 24585` through the `CSW` vector (`$36/$37`), returning to BASIC between rows.
 - `asm6502.py` - a small two-pass 6502 assembler used by the build script.
-- `build_nmifreq.py` - assembles `nmifreq.asm`, patches `ASSM.BIN` and tokenizes `AUTOEXEC` on an unpacked SuperDOS folder, then adds `NMISRC.T`, `README.T` and an empty `FREQREP.T` to the packed `.dsk`.
+- `build_nmifreq.py` - assembles `nmifreq.asm`, patches `ASSM.BIN` and tokenizes `AUTOEXEC` on an unpacked SuperDOS folder, then adds `NMISRC.T`, `README.T` and an empty `REPORT.T` to the packed `.dsk`.
 - `build.sh` - builds `NMIFREQ.dsk`, `NMIFREQ.hfe` (for FlashFloppy A2) and `NMIFREQ.nic` (for SDISK//) into `build/` (or a directory given as the second argument).
-- `NMIFREQ-README.txt` - usage notes and the `FREQLOG.B` byte layout, copied next to the built images.
+- `NMIFREQ-README.txt` - usage notes and the `LOG.B` byte layout, copied next to the built images.
 
 ## Building
 
@@ -22,4 +22,4 @@ If no image is given, `build.sh` uses `$SUPERDOS_IMAGE`, or `/c/Retro/comps/agat
 
 ## Running on the Agat-7
 
-Boot `NMIFREQ.hfe` (FlashFloppy) or `NMIFREQ.nic` (SDISK//) and leave the disk writable. After about 5-6 seconds of measurement and 10-15 seconds of saving, the final report stays on screen. The disk receives `FREQREP.T` (825 bytes, the 25-line screen text), `FREQLOG.B` (256 bytes of raw counters and vectors), and keeps the `NMISRC.T` assembly source and `README.T` guide.
+Boot `NMIFREQ.hfe` (FlashFloppy) or `NMIFREQ.nic` (SDISK//) and leave the disk writable. After about 5-6 seconds of measurement and 10-15 seconds of saving, the final report stays on screen. `AUTOEXEC` deletes any previous `REPORT.T` and `LOG.B` before saving the new ones (825 bytes of 25-line screen text with single `$8D` line endings, and 256 bytes of raw counters and vectors). `NMISRC.T` and `README.T` stay on the disk.

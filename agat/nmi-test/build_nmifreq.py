@@ -33,9 +33,9 @@ README_TEXT = """ПУТЕВОДИТЕЛЬ ПО ФАЙЛАМ ДИСКЕТЫ NMIFR
 3. Машинный код измеряет NMI и IRQ, рисует отчёт на экране,
    копирует его текст в буфер $5400 и выводит голубую надпись
    ИДЕТ ЗАПИСЬ РЕЗУЛЬТАТОВ (в файлы она не попадает).
-4. AUTOEXEC открывает FREQREP.T на запись и вызывает CALL 24585,
-   который выводит буфер через вектор вывода DOS ($36/$37) в файл.
-5. AUTOEXEC записывает сырые счётчики в FREQLOG.B (BSAVE)
+4. AUTOEXEC открывает REPORT.T на запись и в цикле 25 раз вызывает
+   CALL 24585, выводящий по одной строке (32 символа + $8D) через $36.
+5. AUTOEXEC записывает сырые счётчики в LOG.B (BSAVE)
    и вызывает CALL 24579, показывающий жёлтый или красный статус.
 
 Файлы на дискете:
@@ -43,9 +43,9 @@ README_TEXT = """ПУТЕВОДИТЕЛЬ ПО ФАЙЛАМ ДИСКЕТЫ NMIFR
 - ASSM.BIN - скомпилированный машинный код (загружается в $6000).
 - NMISRC.T - исходник ассемблера для ASSM.BIN (nmifreq.asm).
   Транслируется на ПК скриптом build_nmifreq.py, не на Агате.
-- FREQREP.T - текстовая копия итогового экрана (25 строк,
+- REPORT.T - текстовая копия итогового экрана (25 строк,
   заполняется при прогоне теста).
-- FREQLOG.B - двоичный журнал счётчиков и векторов (256 байт,
+- LOG.B - двоичный журнал счётчиков и векторов (256 байт,
   создаётся при прогоне теста).
 - README.T  - этот путеводитель.
 
@@ -62,16 +62,20 @@ README_TEXT = """ПУТЕВОДИТЕЛЬ ПО ФАЙЛАМ ДИСКЕТЫ NMIFR
 AUTOEXEC = """5 LOMEM: $2000: HIMEM: $3000
 10 POKE 34,0
 15 ONERR GOTO 900
+16 POKE 12817,1:PRINT CHR$ (4);"DELETE REPORT.T"
+17 POKE 12817,2:PRINT CHR$ (4);"DELETE LOG"
+18 POKE 12817,0
 20 PRINT CHR$ (4);"BLOAD ASSM.BIN"
 30 CALL 24576
-35 PRINT CHR$ (4);"OPEN FREQREP.T"
-36 PRINT CHR$ (4);"WRITE FREQREP.T"
-37 CALL 24585
+35 PRINT CHR$ (4);"OPEN REPORT.T"
+36 PRINT CHR$ (4);"WRITE REPORT.T"
+37 FOR R=0 TO 24:POKE 12816,R:CALL 24585:NEXT R
 38 PRINT CHR$ (4);"CLOSE"
-40 PRINT CHR$ (4);"BSAVE FREQLOG,A$5000,L$100"
-45 POKE 12288,0
+45 PRINT CHR$ (4);"BSAVE LOG,A$5000,L$100"
 50 CALL 24579
-900 POKE 12288,1
+900 IF PEEK (12817)=1 THEN POKE 12817,0:PRINT CHR$ (4);"CLOSE":GOTO 17
+902 IF PEEK (12817)=2 THEN POKE 12817,0:PRINT CHR$ (4);"CLOSE":GOTO 18
+905 POKE 12820,1
 910 CALL 24579
 """
 
@@ -291,11 +295,11 @@ def add_files(dsk_path, build_dir, converter_dir):
     _, _, _, listing = assemble(source.splitlines())
     add_text_file(tool, image, "NMISRC.T", asm_source_bytes(source))
     add_text_file(tool, image, "README.T", asm_source_bytes(README_TEXT))
-    add_text_file(tool, image, "FREQREP.T", b"")
+    add_text_file(tool, image, "REPORT.T", b"")
     dsk_path.write_bytes(bytes(image) + label)
     (build_dir / "NMISRC.T").write_bytes(asm_source_bytes(source))
     (build_dir / "README.T").write_bytes(asm_source_bytes(README_TEXT))
-    print("added NMISRC.T, README.T and empty FREQREP.T to " + str(dsk_path))
+    print("added NMISRC.T, README.T and empty REPORT.T to " + str(dsk_path))
 
 
 def main():
