@@ -1,6 +1,6 @@
 # What's new in 1.2 vs 1.1
 
-At a glance: **NMIFREQ.hfe / NMIFREQ.nic** - new automatic Agat-7 NMI frequency test disk (with `NMITEST-README.md`); **"ZX Cyr 6x8px.ttf"** - pipe (`|`) moved 1 pixel left to center it; **apple2_disk_converter.py** - BASIC tokenizing and automatic file growth on `pack`, new `install` verb with Windows Explorer menu; **pxfont.py** - `diff` verb and `--win-install`.
+At a glance: **NMIFREQ.hfe / NMIFREQ.nic** - new automatic Agat-7 NMI frequency test disk (with `NMIFREQ-README.md`); **"ZX Cyr 6x8px.ttf"** - pipe (`|`) moved 1 pixel left to center it; **apple2_disk_converter.py** - BASIC tokenizing and automatic file growth on `pack`, new `install` verb with Windows Explorer menu; **pxfont.py** - `diff` verb and `--win-install`.
 
 Commits since v1.1:
 ```
@@ -36,9 +36,9 @@ New in 1.2:
 
 ## Agat-7 NMI frequency test (NMIFREQ)
 
-[NMIFREQ.hfe](https://github.com/mike-shevchenko/retro-tools/releases/download/release-1.2/NMIFREQ.hfe) [NMIFREQ.nic](https://github.com/mike-shevchenko/retro-tools/releases/download/release-1.2/NMIFREQ.nic) [NMITEST-README.md](https://github.com/mike-shevchenko/retro-tools/releases/download/release-1.2/NMITEST-README.md)
+[NMIFREQ.hfe](https://github.com/mike-shevchenko/retro-tools/releases/download/release-1.2/NMIFREQ.hfe) [NMIFREQ.nic](https://github.com/mike-shevchenko/retro-tools/releases/download/release-1.2/NMIFREQ.nic) [NMIFREQ-README.md](https://github.com/mike-shevchenko/retro-tools/releases/download/release-1.2/NMIFREQ-README.md)
 
-An automatic Agat-7 probe that measures the CPU's NMI frequency against the hardware IRQ timer, with no stopwatch, sound signals or graphics needed. Boot the disk on an Agat-7 with a writable disk; in about half a minute the final 32x32 report stays on screen, and `REPORT.T` (the 25-line screen text) and `LOG.B` (raw counters and vectors) are saved back to the disk, replacing any previous run. `NMIFREQ.hfe` is for FlashFloppy in Apple II mode, and `NMIFREQ.nic` is for SDISK//. See `NMITEST-README.md` for details and the `LOG.B` layout.
+An automatic Agat-7 probe that measures the CPU's NMI frequency against the hardware IRQ timer, with no stopwatch, sound signals or graphics needed. Boot the disk on an Agat-7 with a writable disk; in about half a minute the final 32x32 report stays on screen, and `REPORT.T` (the 25-line screen text) and `LOG.B` (raw counters and vectors) are saved back to the disk, replacing any previous run. `NMIFREQ.hfe` is for FlashFloppy in Apple II mode, and `NMIFREQ.nic` is for SDISK//. See `NMIFREQ-README.md` for details and the `LOG.B` layout.
 
 ## Retro fonts
 

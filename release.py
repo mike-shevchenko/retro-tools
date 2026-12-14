@@ -96,7 +96,7 @@ def make_release(version, superdos_image):
             shutil.copy2(ROOT / source, release / name)
         for name in ("NMIFREQ.hfe", "NMIFREQ.nic"):
             shutil.copy2(disks / name, release / name)
-        shutil.copy2(ROOT / "agat" / "nmi-test" / "README.md", release / "NMITEST-README.md")
+        shutil.copy2(ROOT / "agat" / "nmi-test" / "README.md", release / "NMIFREQ-README.md")
     print(f"Created {os.fspath(release)} with {len(FILES) + 3} files")
 
 
