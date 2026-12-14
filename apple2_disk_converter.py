@@ -9,9 +9,9 @@ The extension of the target names its format. Given alone, as "hfe" or ".hfe", i
 folder and the name of each source, and the extension as typed; several sources may be given
 then:
 
-    apple2-disk-convert.py GAME.dsk nic
-    apple2-disk-convert.py GAME.nic ../gotek/Game2.hfe
-    apple2-disk-convert.py *.nic hfe
+    apple2-disk-converter GAME.dsk nic
+    apple2-disk-converter GAME.nic ../gotek/Game2.hfe
+    apple2-disk-converter *.nic hfe
 
 An existing target is renamed to TARGET.BAK. If that name is taken as well, the image is not
 converted: move one of the two away first.
@@ -54,8 +54,8 @@ sector, and when tracks went across as they are, every byte the controller would
 
 Unpacking and packing:
 
-    apple2-disk-convert.py unpack GAME.nic
-    apple2-disk-convert.py pack GAME.nic.files [[TARGET].]EXT
+    apple2-disk-converter unpack GAME.nic
+    apple2-disk-converter pack GAME.nic.files [[TARGET].]EXT
 
 unpack writes an image as a folder beside it, GAME.nic.files. The files of a DOS 3.3 catalog,
 the Agat's DOS included, go under files/, a folder to each directory of the Agat's DOS, each
@@ -89,7 +89,7 @@ import sys
 import tempfile
 import textwrap
 
-PROGRAM = "apple2-disk-convert.py"
+PROGRAM = "apple2-disk-converter"
 LINE_WIDTH = 99
 BACKUP_SUFFIX = ".BAK"
 
