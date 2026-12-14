@@ -72,9 +72,9 @@ image had its tracks laid out otherwise.
 pack writes a folder back as an image, of the format the folder came from unless told. A file
 that was edited goes back into its sectors, its length told anew and, if it grows, free sectors
 allocated with a warning; only a full disk stops the pack. Without --tokenize a changed BASIC
-listing stops it too, with a suggestion to use the option or remove the text file. With -t or
---tokenize without a dialect the listing is tokenized for the Agat-7; --tokenize apple2 uses
-Apple2's conventions instead.
+listing stops it too, with a suggestion to use the option or remove the text file. -t and
+--tokenize are the same option: without a dialect the listing is tokenized for the Agat-7;
+-t apple2 (or --tokenize apple2) uses Apple2's conventions instead.
 
 Installing the command and Explorer menu:
 
@@ -2982,9 +2982,7 @@ def main(argv=None):
         help="when decoding a .nib, .nic or .hfe into a .dsk, .do, .po or .nic, or unpacking"
             " it, write zeros for the sectors that can't be read, and list them, instead of"
             " refusing")
-    parser.add_argument("-t", dest="tokenizer", action="store_const", const="agat7",
-        help="tokenize changed BASIC listings for the Agat-7 (same as --tokenize agat7)")
-    parser.add_argument("--tokenize", dest="tokenizer", nargs="?", const="agat7",
+    parser.add_argument("-t", "--tokenize", dest="tokenizer", nargs="?", const="agat7",
         choices=BASIC_TOKEN_DIALECTS, metavar="DIALECT",
         help="tokenize changed BASIC listings for agat7 (default) or apple2")
     parser.add_argument("--rate", type=rate_number, metavar="KBPS",
@@ -2995,15 +2993,15 @@ def main(argv=None):
         help="convert and verify, or show what install would do, but write nothing")
     parser.add_argument("--no-verify", dest="verify", action="store_false",
         help="don't read the image back to compare it with the source")
-    # Options may stand anywhere, after unpack or pack too. An omitted --tokenize dialect
+    # Options may stand anywhere, after unpack or pack too. An omitted -t/--tokenize dialect
     # defaults to agat7 without swallowing the following positional argument.
     if argv is None:
         argv = sys.argv[1:]
     normalized = []
     for index, arg in enumerate(argv):
-        if arg == "--tokenize" and (index + 1 == len(argv)
+        if arg in ("-t", "--tokenize") and (index + 1 == len(argv)
                 or argv[index + 1] not in BASIC_TOKEN_DIALECTS):
-            normalized.append("--tokenize=agat7")
+            normalized.append("-tagat7" if arg == "-t" else "--tokenize=agat7")
         else:
             normalized.append(arg)
     options = parser.parse_intermixed_args(normalized)

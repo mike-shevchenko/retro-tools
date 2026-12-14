@@ -1,12 +1,12 @@
 # What's new in 1.2 vs 1.1
 
-At a glance: **NMIFREQ** - new Agat-7 NMI frequency test; **"ZX Cyr 6x8px.ttf"** - pipe (`|`) moved 1 pixel left to center it; **apple2-conv** - renamed from apple2-disk-converter, `pack`, `unpack`, `install`; **pxfont.py** - `diff`, `install`.
+At a glance: **NMIFREQ** - new Agat-7 NMI frequency test; **"ZX Cyr 6x8px.ttf"** - pipe (`|`) moved 1 pixel left to center it; **apple2-conv** - renamed from apple2-disk-conv, `pack`, `unpack`, `install`; **pxfont.py** - `diff`, `install`.
 
 Commits since v1.1:
 ```
 apple2-disk-converter: add BASIC tokenizing and catalog growth
 apple2-conv: match the Agat-7 ROM tokenizer including inline assembler labels
-apple2-conv: default --tokenize dialect to agat7 like -t
+apple2-conv: make -t and --tokenize identical options with default dialect agat7
 apple2-conv: rename from apple2-disk-converter and clean up old install
 pxfont: rename --win-install to install verb
 apple2-disk-converter: don't repeat type extension already in catalog name
@@ -35,7 +35,7 @@ It supports such formats as .dsk, .do and .po, .nib, .nic and .hfe. It currently
 New in 1.2:
 - Renamed from `apple2-disk-converter`.
 - `unpack IMAGE...` writes `IMAGE.files/` with the DOS 3.3 files under `files/`, readable text beside BASIC and text files (`NAME.txt`), and hex dumps of the boot, catalog, unused sectors and tails; `pack FOLDER [[TARGET].]EXT` packs the folder back, verifying the result sector by sector.
-- `pack --tokenize [agat7|apple2]` (default dialect `agat7`, also selected by `-t`) converts an edited `NAME.A.txt` BASIC listing back into its tokenized `NAME.A` file, and automatically allocates free disk sectors when a file grows beyond its original size. For Agat-7 the tokenizer matches the machine's ROM byte for byte, including inline assembler lines (`!`) with ordinary labels, forward/backward branches, mnemonics that overlap BASIC keywords (`AND`, `ORA`, `ASL`), and expressions such as `PEEK()` in operands.
+- `pack --tokenize|-t [agat7|apple2]` converts an edited `NAME.A.txt` BASIC listing back into its tokenized `NAME.A` file, and automatically allocates free disk sectors when a file grows beyond its original size. For Agat-7 the tokenizer matches the machine's ROM byte for byte, including inline assembler lines (`!`) with ordinary labels, forward/backward branches, mnemonics that overlap BASIC keywords (`AND`, `ORA`, `ASL`), and expressions such as `PEEK()` in operands.
 - Fixed: catalog names that already end in their DOS type extension (such as `README.T`) no longer get a doubled extension on `unpack`.
 - `apple2-conv install DIRECTORY` writes the `apple2-conv` bash and `.cmd` launchers into `DIRECTORY` and, on Windows, adds `Unpack with apple2-conv` to the Explorer context menu of `.dsk`, `.do`, `.po`, `.nib`, `.nic` and `.hfe` files for the current user (no administrator rights required; on other systems it prints that the menu is Windows-only). Reinstalling removes the old `Unpack with apple2-disk-converter` menu entries and launchers. Use `-n` / `--dry-run` to preview.
 
