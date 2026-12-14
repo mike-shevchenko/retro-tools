@@ -1,6 +1,6 @@
 # What's new in 1.2 vs 1.1
 
-At a glance: **NMIFREQ** - new Agat-7 NMI frequency test; **"ZX Cyr 6x8px.ttf"** - pipe (`|`) moved 1 pixel left to center it; **apple2-conv** - renamed from apple2-disk-conv, `pack`, `unpack`, `install`; **pxfont.py** - `diff`, `install`.
+At a glance: **NMIFREQ** - new Agat-7 NMI frequency test; **"ZX Cyr 6x8px.ttf"** - pipe (`|`) moved 1 pixel left to center it; **apple2-conv** - renamed from apple2-disk-converter, `pack`, `unpack`, `install`; **pxfont.py** - `diff`, `install`.
 
 Commits since v1.1:
 ```
