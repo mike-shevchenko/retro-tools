@@ -54,7 +54,7 @@ pxfont bdf [--codepage NAME] [--codepage-patches LIST] [--rows N] [--unpack] [--
 pxfont diff [--open] FIRST.png|FIRST.psd SECOND.png|SECOND.psd
 pxfont expand COLUMNS|contract COLUMNS|bold|italic|bold-italic [--rows N] FILE.fon|DIR.files|...
 pxfont merge [--codepage NAME] FONT FILE.ttf|DIR.files...
-pxfont --win-install
+pxfont install
 
 unpack: write a 16-bit .fon file, a TrueType font drawn of pixels or a BDF font, as files to
   edit, into FILE.files/. It reports what is broken, and whether the files give the same font
@@ -76,7 +76,7 @@ merge: make FONT.ttf and FONT.ttf.files/ of the glyphs of TrueType fonts, each c
   first that has it, and the rest from the first font, named FONT. The cells of the fonts must
   have as many rows above and below the baseline. It reports the chars of a font that an
   earlier one has drawn otherwise.
---win-install: add "Unpack with pxfont" to the Explorer menu of .ttf, .fon, .bdf files, for the
+install: add "Unpack with pxfont" to the Explorer menu of .ttf, .fon, .bdf files, for the
   current user: it runs this file with this Python, in a console that stays open for the report.
 
 The files of a directory, for each font:
@@ -4951,7 +4951,8 @@ def install_ttf(path):
 def win_install():
     """Add the Explorer menu entry that unpacks a font file, for the current user."""
     if sys.platform != "win32":
-        die("--win-install is for Windows")
+        print("The Explorer context menu is only installed on Windows.")
+        return 0
     # winreg exists on Windows alone.
     import winreg
     # Without the pause, the console would close as soon as the report is written.
@@ -4975,9 +4976,9 @@ def main():
     if not argv or argv[0] in ("-h", "--help"):
         sys.stdout.write(USAGE)
         return None
-    if argv[0] == "--win-install":
+    if argv[0] == "install":
         if argv[1:]:
-            die("--win-install takes no arguments")
+            die("install takes no arguments")
         return win_install()
     verbs = dict((verb[0], verb[1:]) for verb in VERBS)
     if argv[0] not in verbs:

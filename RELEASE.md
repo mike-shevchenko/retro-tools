@@ -61,7 +61,7 @@ It only supports TrueType fonts which have glyphs consisting of rectangular pixe
 
 New in 1.2:
 - `pxfont diff [--open] FIRST.png SECOND.png` writes `FIRST.diff.png` comparing two images of equal size: black for shared ink, red for ink only in the first, blue for ink only in the second; `--open` opens the result.
-- `pxfont --win-install` adds `Unpack with pxfont` to the Explorer context menu of `.ttf`, `.fon` and `.bdf` files for the current user.
+- `pxfont install` adds `Unpack with pxfont` to the Explorer context menu of `.ttf`, `.fon` and `.bdf` files for the current user (on other systems it prints that the menu is Windows-only).
 - More accurate pixel-grid detection and replacement of old `.BAK` files.
 
 ### agat_font_converter.py

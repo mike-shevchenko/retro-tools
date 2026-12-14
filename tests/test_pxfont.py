@@ -421,6 +421,19 @@ class WinInstallTest(unittest.TestCase):
         for extension in pxfont.WIN_MENU_EXTENSIONS:
             self.assertIn(extension, output)
 
+    def test_install_verb_posix_explains_windows_only(self):
+        with mock.patch.object(pxfont.sys, "platform", "linux"), mock.patch.object(
+                pxfont.sys, "argv", ["pxfont", "install"]):
+            status, output = run_verb(pxfont.main)
+        self.assertEqual(status, 0, output)
+        self.assertIn("only installed on Windows", output)
+
+    def test_install_verb_rejects_arguments(self):
+        with mock.patch.object(pxfont.sys, "argv", ["pxfont", "install", "extra"]), \
+                self.assertRaises(pxfont.Failure) as caught:
+            run_verb(pxfont.main)
+        self.assertIn("install takes no arguments", str(caught.exception))
+
 
 @unittest.skipIf(pxfont.Image is None or pxfont.FontBuilder is None,
     "pxfont needs Pillow and fontTools")
