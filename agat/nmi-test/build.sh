@@ -55,7 +55,6 @@ main() {
   rm -f "${out_dir}/NMIFREQ.hfe" "${out_dir}/NMIFREQ.nic"
   python "${CONVERTER}" "${out_dir}/NMIFREQ.dsk" "${out_dir}/NMIFREQ.hfe"
   python "${CONVERTER}" "${out_dir}/NMIFREQ.dsk" "${out_dir}/NMIFREQ.nic"
-  cp "${SCRIPT_DIR}/NMIFREQ-README.txt" "${out_dir}/NMIFREQ-README.txt"
   echo "Built NMIFREQ.dsk, NMIFREQ.hfe and NMIFREQ.nic in ${out_dir}"
 }
 
