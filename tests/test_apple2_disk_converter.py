@@ -882,6 +882,26 @@ class UnpackPackTest(ToolTest):
         packed, _ = self.packed(folder, "back.dsk")
         self.assertEqual(packed, made_up_dsk())
 
+    def test_catalog_name_with_type_suffix_is_not_doubled(self):
+        image = bytearray(dos33_dsk())
+        dos_put(image, 17, 0, 0x38 + 4 * 19, (0x3FFF).to_bytes(2, "big"))
+        for index, (name, text) in enumerate((
+                (b"README.T", b"FIRST\x8d\0"),
+                (b"README", b"SECOND\x8d\0"))):
+            list_sector, data_sector = 15 - 2 * index, 14 - 2 * index
+            catalog_name = bytes(char | 0x80 for char in name).ljust(30, b"\xA0")
+            dos_put(image, 17, 15, 0x0B + 35 * (index + 1),
+                bytes([19, list_sector, 0x00]) + catalog_name + b"\x01\x00")
+            dos_put(image, 19, list_sector, 0x0C, bytes([19, data_sector]))
+            dos_put(image, 19, data_sector, 0, text)
+        folder, _ = self.unpack("SUFFIX.dsk", bytes(image))
+        self.assertEqual(read(os.path.join(folder, "files", "README.T")), b"FIRST\x8d")
+        self.assertEqual(read(os.path.join(folder, "files", "README.T.txt")).decode("utf-8"),
+            "first\n")
+        self.assertEqual(read(os.path.join(folder, "files", "README~2.T")), b"SECOND\x8d")
+        packed, _ = self.packed(folder, "back.dsk")
+        self.assertEqual(packed, bytes(image))
+
     def test_agat_directory_and_cyrillic_names(self):
         folder, output = self.unpack("AGAT.dsk", agat_dos_dsk())
         self.assertIn("2 files in 2 directories", output)

@@ -2065,7 +2065,11 @@ def unpacked(disk, image_format, source, salvaged):
                 continue
             data = dos.data(entry)
             header, body = split_file(entry, data)
-            path = folder + "/" + host_name(entry.name + "." + entry.type_letter, names)
+            suffix = "." + entry.type_letter
+            name = entry.name
+            if not name.upper().endswith(suffix):
+                name += suffix
+            path = folder + "/" + host_name(name, names)
             record.update({"path": path, "sha1": sha1(body), "_locked": entry.locked,
                 "_sectors": len(entry.positions)})
             if header:
