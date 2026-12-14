@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run tests, rebuild the fonts and collect the files of a release."""
+"""Run tests, rebuild the fonts and the NMIFREQ disk images and collect a release."""
 
 # Written with the help of Kimi.
 
@@ -10,10 +10,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parent
 FONTS = ROOT / "fonts"
 BACKUPS = FONTS / "BAK"
+DEFAULT_SUPERDOS = Path("C:/Retro/comps/agat/selected/SUPERDOS.hfe")
 
 # Source paths relative to the repository root, and their names in the release.
 FILES = (
@@ -64,7 +66,20 @@ def move_backups():
         shutil.move(os.fspath(backup), os.fspath(destination))
 
 
-def make_release(version):
+def find_bash():
+    for candidate in (Path("C:/msys64/usr/bin/bash.exe"), shutil.which("bash")):
+        if candidate and Path(candidate).is_file():
+            return str(candidate)
+    sys.exit("release.py: bash not found (install MSYS2 or Git for Windows)")
+
+
+def build_disks(superdos_image, target):
+    script = ROOT / "agat" / "nmi-test" / "build.sh"
+    subprocess.run([find_bash(), os.fspath(script), os.fspath(superdos_image),
+        os.fspath(target)], cwd=ROOT, check=True)
+
+
+def make_release(version, superdos_image):
     release = ROOT / "release" / version
     if release.exists():
         sys.exit(f"release.py: {os.fspath(release)} already exists")
@@ -73,24 +88,35 @@ def make_release(version):
     if missing:
         sys.exit("release.py: missing files: " + ", ".join(missing))
 
-    release.mkdir(parents=True)
-    for source, name in FILES:
-        shutil.copy2(ROOT / source, release / name)
-    print(f"Created {os.fspath(release)} with {len(FILES)} files")
+    with tempfile.TemporaryDirectory() as temporary:
+        disks = Path(temporary)
+        build_disks(superdos_image, disks)
+        release.mkdir(parents=True)
+        for source, name in FILES:
+            shutil.copy2(ROOT / source, release / name)
+        for name in ("NMIFREQ.hfe", "NMIFREQ.nic"):
+            shutil.copy2(disks / name, release / name)
+        shutil.copy2(ROOT / "agat" / "nmi-test" / "README.md", release / "NMITEST-README.md")
+    print(f"Created {os.fspath(release)} with {len(FILES) + 3} files")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="release version, for example 2.0")
+    parser.add_argument("--superdos-image", type=Path,
+        default=os.environ.get("SUPERDOS_IMAGE") or DEFAULT_SUPERDOS,
+        help="SuperDOS boot image used to build NMIFREQ.hfe and NMIFREQ.nic")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", args.version):
         parser.error("version must consist of numbers separated by dots")
+    if not args.superdos_image.is_file():
+        parser.error(f"SuperDOS image not found: {args.superdos_image}")
 
     subprocess.run([sys.executable, "-m", "unittest", "discover", "tests"],
         cwd=ROOT, check=True)
     run("fonts/make_fonts.py")
     move_backups()
-    make_release(args.version)
+    make_release(args.version, args.superdos_image)
 
 
 if __name__ == "__main__":
