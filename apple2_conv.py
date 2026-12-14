@@ -9,9 +9,9 @@ The extension of the target names its format. Given alone, as "hfe" or ".hfe", i
 folder and the name of each source, and the extension as typed; several sources may be given
 then:
 
-    apple2-disk-converter GAME.dsk nic
-    apple2-disk-converter GAME.nic ../gotek/Game2.hfe
-    apple2-disk-converter *.nic hfe
+    apple2-conv GAME.dsk nic
+    apple2-conv GAME.nic ../gotek/Game2.hfe
+    apple2-conv *.nic hfe
 
 An existing target is renamed to TARGET.BAK. If that name is taken as well, the image is not
 converted: move one of the two away first.
@@ -54,8 +54,8 @@ sector, and when tracks went across as they are, every byte the controller would
 
 Unpacking and packing:
 
-    apple2-disk-converter unpack GAME.nic
-    apple2-disk-converter pack GAME.nic.files [[TARGET].]EXT
+    apple2-conv unpack GAME.nic
+    apple2-conv pack GAME.nic.files [[TARGET].]EXT
 
 unpack writes an image as a folder beside it, GAME.nic.files. The files of a DOS 3.3 catalog,
 the Agat's DOS included, go under files/, a folder to each directory of the Agat's DOS, each
@@ -77,10 +77,10 @@ listing is tokenized for the Agat-7; --tokenize apple2 uses Apple2's conventions
 
 Installing the command and Explorer menu:
 
-    apple2-disk-converter install DIRECTORY
+    apple2-conv install DIRECTORY
 
-install writes the apple2-disk-converter and apple2-disk-converter.cmd wrappers into DIRECTORY
-(put it on PATH to run the tool by name) and, on Windows, adds "Unpack with apple2-disk-converter"
+install writes the apple2-conv and apple2-conv.cmd wrappers into DIRECTORY
+(put it on PATH to run the tool by name) and, on Windows, adds "Unpack with apple2-conv"
 to the Explorer context menu of .dsk, .do, .po, .nib, .nic and .hfe files for the current user.
 With -n or --dry-run it only prints what it would do.
 """
@@ -99,10 +99,10 @@ import sys
 import tempfile
 import textwrap
 
-PROGRAM = "apple2-disk-converter"
+PROGRAM = "apple2-conv"
 LINE_WIDTH = 99
 BACKUP_SUFFIX = ".BAK"
-LAUNCHER_NAME = "apple2-disk-converter"
+LAUNCHER_NAME = "apple2-conv"
 
 
 class Failure(Exception):
@@ -2764,6 +2764,8 @@ source and was not written, 2 on any other error."""
 
 WIN_MENU_EXTENSIONS = tuple("." + image_format for image_format in FORMATS)
 WIN_MENU_KEY = (r"Software\Classes\SystemFileAssociations\%s\shell"
+    r"\apple2-conv-unpack")
+LEGACY_MENU_KEY = (r"Software\Classes\SystemFileAssociations\%s\shell"
     r"\apple2-disk-converter-unpack")
 WIN_MENU_TEXT = "Unpack with " + LAUNCHER_NAME
 
@@ -2775,7 +2777,7 @@ def explorer_menu_command():
 
 
 def install_menu(dry_run):
-    """Add the Explorer context menu entry for every supported disk format for this user."""
+    """Replace any old Explorer menu entry and add the one for every format for this user."""
     if sys.platform != "win32":
         say("The Explorer context menu is only installed on Windows.")
         return
@@ -2783,6 +2785,17 @@ def install_menu(dry_run):
     import winreg
     command = explorer_menu_command()
     for extension in WIN_MENU_EXTENSIONS:
+        legacy = LEGACY_MENU_KEY % extension
+        try:
+            winreg.OpenKey(winreg.HKEY_CURRENT_USER, legacy).Close()
+        except FileNotFoundError:
+            pass
+        else:
+            if not dry_run:
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, legacy + r"\command")
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, legacy)
+            say('%s the old "Unpack with apple2-disk-converter" entry for %s files'
+                % ("Would remove" if dry_run else "Removed", extension))
         if not dry_run:
             with winreg.CreateKey(winreg.HKEY_CURRENT_USER, WIN_MENU_KEY % extension) as key:
                 winreg.SetValueEx(key, "", 0, winreg.REG_SZ, WIN_MENU_TEXT)
@@ -2814,6 +2827,12 @@ def install_launcher(arguments, options):
             handle.write('@"%s" "%s" %%*\n' % (interpreter, script))
         os.chmod(shell_path, os.stat(shell_path).st_mode
             | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    for old_name in ("apple2-disk-converter", "apple2-disk-converter.cmd"):
+        old_path = os.path.join(directory, old_name)
+        if os.path.isfile(old_path):
+            if not dry_run:
+                os.remove(old_path)
+            say("%s old launcher %s" % ("Would remove" if dry_run else "Removed", old_path))
     path_entries = [os.path.abspath(entry)
         for entry in os.environ.get("PATH", "").split(os.pathsep) if entry]
     if os.path.normcase(directory) not in [os.path.normcase(entry) for entry in path_entries]:

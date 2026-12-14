@@ -1,5 +1,5 @@
 """
-Tests for apple2_disk_converter.py, on disks made up here, since the contents of real disks may
+Tests for apple2_conv.py, on disks made up here, since the contents of real disks may
 be copyrighted:
 
 - A disk of made-up sectors, each holding its track and DOS 3.3 sector number, then bytes that
@@ -30,7 +30,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-import apple2_disk_converter as tool  # noqa: E402
+import apple2_conv as tool  # noqa: E402
 
 TRACK_BYTES = 16 * 256
 NIB_TRACK_BYTES = 6656
@@ -1013,6 +1013,28 @@ class InstallTest(ToolTest):
             self.assertIn('unpack "%1" & pause', command)
             self.assertIn(os.path.abspath(tool.__file__), command)
             self.assertIn(extension, output)
+
+    def test_install_removes_legacy_menu_and_launchers(self):
+        registry, _ = self.fake_registry()
+        legacy_keys = [mock.Mock() for _ in tool.WIN_MENU_EXTENSIONS]
+        for key in legacy_keys:
+            key.Close.return_value = None
+        registry.OpenKey.side_effect = legacy_keys
+        for name in ("apple2-disk-converter", "apple2-disk-converter.cmd"):
+            write(self.path(name), b"old")
+        with mock.patch.dict(sys.modules, {"winreg": registry}), mock.patch.object(
+                tool.sys, "platform", "win32"):
+            status, output = self.run_tool("install", self.directory)
+        self.assertEqual(status, 0, output)
+        deleted = [call.args[1] for call in registry.DeleteKey.call_args_list]
+        expected = []
+        for extension in tool.WIN_MENU_EXTENSIONS:
+            expected.extend((tool.LEGACY_MENU_KEY % extension + r"\command",
+                tool.LEGACY_MENU_KEY % extension))
+        self.assertEqual(deleted, expected)
+        self.assertFalse(os.path.exists(self.path("apple2-disk-converter")))
+        self.assertFalse(os.path.exists(self.path("apple2-disk-converter.cmd")))
+        self.assertIn("Removed the old", output)
 
     def test_install_dry_run_writes_nothing(self):
         registry, _ = self.fake_registry()

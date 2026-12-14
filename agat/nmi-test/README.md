@@ -11,7 +11,7 @@ An automatic probe that measures the Agat-7 NMI frequency against the hardware I
 
 ## Building
 
-Requires Python 3, `apple2_disk_converter.py` from the repository root, and a SuperDOS boot image containing `ASSM.BIN`. The base image is not part of this repository.
+Requires Python 3, `apple2_conv.py` from the repository root, and a SuperDOS boot image containing `ASSM.BIN`. The base image is not part of this repository.
 
 ```bash
 ./build.sh /path/to/SUPERDOS.hfe

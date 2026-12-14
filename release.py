@@ -20,7 +20,7 @@ DEFAULT_SUPERDOS = Path("C:/Retro/comps/agat/selected/SUPERDOS.hfe")
 # Source paths relative to the repository root, and their names in the release.
 FILES = (
     ("agat_font_converter.py", "agat_font_converter.py"),
-    ("apple2_disk_converter.py", "apple2_disk_converter.py"),
+    ("apple2_conv.py", "apple2_conv.py"),
     ("pxfont.py", "pxfont.py"),
     ("fonts/ZX Spectrum 8x8px.ttf", "ZX.Spectrum.8x8px.ttf"),
     ("fonts/ZX Spectrum 8x8px.ttf.files/ZX Spectrum 8x8px.svg",

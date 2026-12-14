@@ -51,7 +51,7 @@ README_TEXT = """ПУТЕВОДИТЕЛЬ ПО ФАЙЛАМ ДИСКЕТЫ NMIFR
 
 Как прочитать текстовые файлы:
 На ПК распакуйте образ командой:
-  apple2-disk-converter unpack NMIFREQ.hfe
+  apple2-conv unpack NMIFREQ.hfe
 Рядом с каждым файлом .T появится читаемый текстовый файл .txt.
 
 Что означает результат:
@@ -284,7 +284,7 @@ def add_text_file(tool, image, name, data):
 
 def add_files(dsk_path, build_dir, converter_dir):
     sys.path.insert(0, str(converter_dir))
-    import apple2_disk_converter as tool
+    import apple2_conv as tool
 
     image = bytearray(dsk_path.read_bytes())
     label = b""

@@ -2,7 +2,7 @@
 
 ## Symptom
 
-`apple2-disk-converter pack --tokenize agat7` does not produce runnable Agat BASIC inline-assembler source. A minimal program assembled by the BASIC `!` statement fails with `LABEL ERROR` at its first label:
+`apple2-conv pack --tokenize agat7` does not produce runnable Agat BASIC inline-assembler source. A minimal program assembled by the BASIC `!` statement fails with `LABEL ERROR` at its first label:
 
 ```basic
 10 *$6000:
@@ -25,7 +25,7 @@ A version with the label `LOOP`, matching working collection software, fails as 
 
 Short labels are not the underlying limitation. A local post-processing experiment that restored raw mnemonics and split combined mnemonic/label names made the normal `LOOP` test assemble and return to BASIC successfully. That experiment is only reproduction evidence, not the requested tokenizer fix.
 
-Relevant code is in `apple2_disk_converter.py`: `basic_tokenize()`, `basic_listing()`, `basic_byte()`, `basic_name_byte()` and the Agat token table containing `!`.
+Relevant code is in `apple2_conv.py`: `basic_tokenize()`, `basic_listing()`, `basic_byte()`, `basic_name_byte()` and the Agat token table containing `!`.
 
 ## Investigation
 
@@ -37,7 +37,7 @@ Relevant code is in `apple2_disk_converter.py`: `basic_tokenize()`, `basic_listi
 
 ## Tests
 
-Add focused tests beside the existing tokenizer tests in `tests/test_apple2_disk_converter.py`:
+Add focused tests beside the existing tokenizer tests in `tests/test_apple2_conv.py`:
 
 - A short label and a normal label such as `LOOP`, including forward and backward branches.
 - Multiple labels and instructions separated by `!` on one BASIC line.

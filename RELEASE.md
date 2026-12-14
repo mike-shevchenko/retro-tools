@@ -1,6 +1,6 @@
 # What's new in 1.2 vs 1.1
 
-At a glance: **NMIFREQ.hfe / NMIFREQ.nic** - new automatic Agat-7 NMI frequency test disk (with `NMIFREQ-README.md`); **"ZX Cyr 6x8px.ttf"** - pipe (`|`) moved 1 pixel left to center it; **apple2_disk_converter.py** - BASIC tokenizing and automatic file growth on `pack`, new `install` verb with Windows Explorer menu; **pxfont.py** - `diff` verb and `--win-install`.
+At a glance: **NMIFREQ.hfe / NMIFREQ.nic** - new automatic Agat-7 NMI frequency test disk (with `NMIFREQ-README.md`); **"ZX Cyr 6x8px.ttf"** - pipe (`|`) moved 1 pixel left to center it; **apple2_conv.py** (`apple2-conv`) - BASIC tokenizing and automatic file growth on `pack`, new `install` verb with Windows Explorer menu; **pxfont.py** - `diff` verb and `install`.
 
 Commits since v1.1:
 ```
@@ -20,9 +20,9 @@ pxfont: add --open to image diff
 
 # Contents
 
-## apple2_disk_converter.py
+## apple2_conv.py (`apple2-conv`)
 
-[apple2_disk_converter.py](https://github.com/mike-shevchenko/retro-tools/releases/download/release-1.2/apple2_disk_converter.py)
+[apple2_conv.py](https://github.com/mike-shevchenko/retro-tools/releases/download/release-1.2/apple2_conv.py)
 
 This tool converts various floppy disk image formats of 140K Apple2/Agat/Pravetz disks (also known as Disk II).
 
@@ -32,7 +32,7 @@ New in 1.2:
 - `unpack IMAGE...` writes `IMAGE.files/` with the DOS 3.3 files under `files/`, readable text beside BASIC and text files (`NAME.txt`), and hex dumps of the boot, catalog, unused sectors and tails; `pack FOLDER [[TARGET].]EXT` packs the folder back, verifying the result sector by sector.
 - `pack --tokenize agat7|apple2` (or `-t` for Agat-7) compiles an edited `NAME.A.txt` BASIC listing back into its tokenized `NAME.A` file, and automatically allocates free disk sectors when a file grows beyond its original size.
 - Catalog names that already end in their DOS type extension (such as `README.T`) no longer get a doubled extension on unpack.
-- `install DIRECTORY` writes the `apple2-disk-converter` bash and `.cmd` launchers into `DIRECTORY` and, on Windows, adds `Unpack with apple2-disk-converter` to the Explorer context menu of `.dsk`, `.do`, `.po`, `.nib`, `.nic` and `.hfe` files for the current user (no administrator rights required). Use `-n` / `--dry-run` to preview.
+- `apple2-conv install DIRECTORY` writes the `apple2-conv` bash and `.cmd` launchers into `DIRECTORY` and, on Windows, adds `Unpack with apple2-conv` to the Explorer context menu of `.dsk`, `.do`, `.po`, `.nib`, `.nic` and `.hfe` files for the current user (no administrator rights required; on other systems it prints that the menu is Windows-only). Use `-n` / `--dry-run` to preview.
 
 ## Agat-7 NMI frequency test (NMIFREQ)
 

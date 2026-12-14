@@ -5,7 +5,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-CONVERTER="${REPO_ROOT}/apple2_disk_converter.py"
+CONVERTER="${REPO_ROOT}/apple2_conv.py"
 WORK_DIR=""
 
 cleanup() {
