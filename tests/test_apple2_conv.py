@@ -943,6 +943,22 @@ class UnpackPackTest(ToolTest):
         self.assertEqual(meta["files"][0]["sha1"], tool.sha1(body))
         self.assertEqual(meta["files"][0]["listing"]["sha1"], tool.sha1(expected.encode("utf-8")))
 
+    def test_tokenize_default_dialect_matches_dash_t(self):
+        folder, _ = self.unpack("DISK.dsk", dos33_dsk())
+        source = "10 LONGNAME=1: PRINT LONGNAME\n"
+        write(os.path.join(folder, "files", "HELLO.A.txt"), source.encode("ascii"))
+        results = []
+        for index, args in enumerate((("-t",), ("--tokenize",), ("--tokenize", "agat7"))):
+            target = self.path("tok%d.dsk" % index)
+            status, output = self.run_tool("pack", *args, folder, target)
+            self.assertEqual(status, 0, output)
+            results.append(read(target))
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[0], results[2])
+        packed_folder, _ = self.unpack("CHECK.dsk", results[0])
+        self.assertEqual(read(os.path.join(packed_folder, "files", "HELLO.A")),
+            tool.basic_tokenize(source)[2:])
+
     def test_tokenize_case_and_long_names(self):
         source = "10 longname=1: print longname\n20 \u043f\u0440\u0438\u0432\u0435\u0442=\u0436\n"
         data = tool.basic_tokenize(source)
