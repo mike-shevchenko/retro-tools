@@ -28,6 +28,10 @@ RATIO_AVG = $3124
 FRAME_X10 = $3126
 CYC_PER_NMI = $3128
 NMI_HZ = $312A
+SNAP_IDX = $3130
+ARM_FLAG = $3131
+SNAP_CNT = $3132
+DRAW_IDX = $3134
 WRITE_OK = $3214
 
 P0 = $E0
@@ -110,8 +114,10 @@ save_vectors:
     JSR run_phase1
     JSR run_phase2
     JSR run_phase3
+    JSR run_phase4
     JSR compute_results
     JSR render_results
+    JSR show_phase4
     JSR prepare_text_dump
     LDA #<str_saving
     STA P1
@@ -119,9 +125,9 @@ save_vectors:
     STA P1+1
     LDA #$36
     STA ATTR
-    LDA #17
-    LDX #0
-    JSR print_at
+    LDA #10
+    LDY #0
+    JSR print_num_at
 
     SEI
     LDA #$10
@@ -159,7 +165,7 @@ prepare_text_dump:
     STA P1
     LDA #>TEXT_BUF
     STA P1+1
-    LDX #25
+    LDX #32
 dump_row_loop:
     LDA #0
     STA $EA
@@ -231,6 +237,58 @@ row_out_loop:
 cout_csw:
     JMP ($0036)
 
+nmi_snap_handler:
+    PHA
+    TXA
+    PHA
+    LDA ARM_FLAG
+    BNE snap_record
+    LDA #0
+    STA SNAP_CNT
+    STA SNAP_CNT+1
+    LDA #1
+    STA ARM_FLAG
+    JMP snap_done
+snap_record:
+    LDX SNAP_IDX
+    CPX #16
+    BCS snap_done
+    LDA SNAP_CNT
+    STA LOG+$80,X
+    LDA SNAP_CNT+1
+    STA LOG+$90,X
+    INX
+    STX SNAP_IDX
+snap_done:
+    PLA
+    TAX
+    PLA
+    RTI
+
+run_phase4:
+    LDA #<nmi_snap_handler
+    STA $03FC
+    LDA #>nmi_snap_handler
+    STA $03FD
+    LDA #0
+    STA ARM_FLAG
+    STA SNAP_IDX
+    STA SNAP_CNT
+    STA SNAP_CNT+1
+    STA INT_ENABLE
+snap_poll:
+    INC SNAP_CNT
+    BNE snap_no_carry
+    INC SNAP_CNT+1
+snap_no_carry:
+    LDA SNAP_IDX
+    CMP #16
+    BNE snap_poll
+    SEI
+    LDA #$10
+    STA INT_DISABLE
+    RTS
+
 ROW_IDX = $3210
 
 nmi_handler:
@@ -300,7 +358,7 @@ poll_delay:
     STA CYCLES_A
     LDA CYCLE_CNT+1
     STA CYCLES_A+1
-    LDA #3
+    LDA #2
     LDX #27
     LDA #<str_ok
     STA P1
@@ -352,7 +410,7 @@ poll_b_delay:
     STA NMI_B
     LDA NMI_COUNT+1
     STA NMI_B+1
-    LDA #6
+    LDA #5
     LDX #27
     LDA #<str_ok
     STA P1
@@ -375,7 +433,7 @@ run_phase3:
     STA NMI_C
     LDA NMI_COUNT+1
     STA NMI_C+1
-    LDA #9
+    LDA #8
     LDX #27
     LDA #<str_ok
     STA P1
@@ -389,7 +447,7 @@ run_phase3:
     LDA NMI_C
     STA VAL16
     JSR format_dec16_short
-    LDA #10
+    LDA #9
     LDX #18
     JMP print_at
 
@@ -654,7 +712,7 @@ render_results:
     LDA NMI_HZ
     STA VAL16
     JSR format_dec16_short
-    LDA #13
+    LDA #12
     LDX #20
     JSR print_at
 
@@ -669,7 +727,7 @@ render_results:
     STA P1+1
     LDA #$37
     STA ATTR
-    LDA #14
+    LDA #13
     LDX #24
     JSR print_at
 
@@ -684,9 +742,102 @@ render_results:
     STA P1+1
     LDA #$37
     STA ATTR
-    LDA #15
+    LDA #14
     LDX #18
     JSR print_at
+    RTS
+
+show_phase4:
+    LDA #0
+    STA DRAW_IDX
+snap_draw_loop:
+    LDX DRAW_IDX
+    LDA LOG+$80,X
+    STA VAL16
+    LDA LOG+$90,X
+    STA VAL16+1
+    JSR format_dec16
+    LDA #<buf_num
+    STA P1
+    LDA #>buf_num
+    STA P1+1
+    LDA #$37
+    STA ATTR
+    LDA DRAW_IDX
+    CLC
+    ADC #16
+    LDY #0
+    JSR print_num_at
+    LDX DRAW_IDX
+    CPX #0
+    BEQ snap_draw_next
+    LDA LOG+$80,X
+    SEC
+    SBC LOG+$7F,X
+    STA VAL16
+    LDA LOG+$90,X
+    SBC LOG+$8F,X
+    STA VAL16+1
+    JSR format_dec16
+    LDA #<buf_num
+    STA P1
+    LDA #>buf_num
+    STA P1+1
+    LDA #$37
+    STA ATTR
+    LDA DRAW_IDX
+    CLC
+    ADC #16
+    LDY #20
+    JSR print_num_at
+snap_draw_next:
+    INC DRAW_IDX
+    LDA DRAW_IDX
+    CMP #16
+    BNE snap_draw_loop
+    RTS
+
+print_num_at:
+    STY $EB
+    STA ROW_TMP
+    LDA #0
+    STA ROW_PTR
+    LDA ROW_TMP
+    AND #$03
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    CLC
+    ADC ROW_PTR
+    STA ROW_PTR
+    LDA ROW_TMP
+    LSR A
+    LSR A
+    CLC
+    ADC #$78
+    STA ROW_PTR+1
+    LDY $EB
+    STY $EA
+print_num_loop:
+    LDY #0
+    LDA (P1),Y
+    BEQ print_num_done
+    INC P1
+    BNE print_num_no_carry
+    INC P1+1
+print_num_no_carry:
+    LDY $EA
+    STA (ROW_PTR),Y
+    INY
+    LDA ATTR
+    STA (ROW_PTR),Y
+    INY
+    STY $EA
+    BNE print_num_loop
+print_num_done:
     RTS
 
 final_screen:
@@ -698,8 +849,8 @@ final_screen:
     STA P1+1
     LDA #$31
     STA ATTR
-    LDA #17
-    LDX #0
+    LDA #10
+    LDY #0
     JMP final_show
 final_ok:
     LDA #<str_write_ok
@@ -708,10 +859,10 @@ final_ok:
     STA P1+1
     LDA #$33
     STA ATTR
-    LDA #17
-    LDX #0
+    LDA #10
+    LDY #0
 final_show:
-    JSR print_at
+    JSR print_num_at
 hang:
     JMP hang
 
@@ -724,7 +875,7 @@ show_phase1:
     LDA NMI_A
     STA VAL16
     JSR format_dec16_short
-    LDA #4
+    LDA #3
     LDX #7
     JSR print_at
     LDA IRQ_A+1
@@ -732,7 +883,7 @@ show_phase1:
     LDA IRQ_A
     STA VAL16
     JSR format_dec16_short
-    LDA #4
+    LDA #3
     LDX #19
     JMP print_at
 
@@ -742,7 +893,7 @@ show_phase2:
     LDA NMI_B
     STA VAL16
     JSR format_dec16_short
-    LDA #7
+    LDA #6
     LDX #18
     JMP print_at
 
@@ -890,7 +1041,7 @@ draw_loop:
     PLA
     JSR print_row
     INX
-    CPX #25
+    CPX #32
     BNE draw_loop
     RTS
 
@@ -986,24 +1137,25 @@ delay_inner:
 screen_rows:
     .word row00, row01, row02, row03, row04, row05, row06, row07, row08, row09
     .word row10, row11, row12, row13, row14, row15, row16, row17, row18, row19
-    .word row20, row21, row22, row23, row24
+    .word row20, row21, row22, row23, row24, row25, row26, row27, row28, row29
+    .word row30, row31
 
 row00: .row "ТЕСТ ПРЕРЫВАНИЙ АГАТ-7", $2A
 row01: .row "ЧАСТОТА NMI ПО ТАЙМЕРУ IRQ", $2A
-row02: .row "", $2A
-row03: .row "ЭТАП 1: ЗАМЕР 128 NMI...", $2A
-row04: .row "  NMI=        IRQ=", $2A
-row05: .row "", $2A
-row06: .row "ЭТАП 2: ЗАМЕР 400 IRQ...", $2A
-row07: .row "  IRQ=400  NMI=", $2A
-row08: .row "", $2A
-row09: .row "ЭТАП 3: КОНТРОЛЬ 1 СЕК...", $2A
-row10: .row "  NMI ЗА 1 СЕК:", $2A
-row11: .row "", $2A
-row12: .row "РЕЗУЛЬТАТЫ:", $2A
-row13: .row "  ЧАСТОТА NMI:            ГЦ", $2A
-row14: .row "  ОТНОШЕНИЕ NMI/IRQ: 0.", $2A
-row15: .row "  NMI НА 10 IRQ:", $2A
+row02: .row "ЭТАП 1: ЗАМЕР 128 NMI...", $2A
+row03: .row "  NMI=        IRQ=", $2A
+row04: .row "", $2A
+row05: .row "ЭТАП 2: ЗАМЕР 400 IRQ...", $2A
+row06: .row "  IRQ=400  NMI=", $2A
+row07: .row "", $2A
+row08: .row "ЭТАП 3: КОНТРОЛЬ 1 СЕК...", $2A
+row09: .row "  NMI ЗА 1 СЕК:", $2A
+row10: .row "", $2A
+row11: .row "РЕЗУЛЬТАТЫ:", $2A
+row12: .row "  ЧАСТОТА NMI:            ГЦ", $2A
+row13: .row "  ОТНОШЕНИЕ NMI/IRQ: 0.", $2A
+row14: .row "  NMI НА 10 IRQ:", $2A
+row15: .row "SNAP      DELTA (ТИК=18 ТАКТОВ)", $36
 row16: .row "", $2A
 row17: .row "", $2A
 row18: .row "", $2A
@@ -1013,6 +1165,13 @@ row21: .row "", $2A
 row22: .row "", $2A
 row23: .row "", $2A
 row24: .row "", $2A
+row25: .row "", $2A
+row26: .row "", $2A
+row27: .row "", $2A
+row28: .row "", $2A
+row29: .row "", $2A
+row30: .row "", $2A
+row31: .row "", $2A
 
 str_ok: .str "OK"
 str_saving: .str "ИДЕТ ЗАПИСЬ РЕЗУЛЬТАТОВ"

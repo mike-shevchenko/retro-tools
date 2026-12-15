@@ -31,11 +31,11 @@ README_TEXT = """ПУТЕВОДИТЕЛЬ ПО ФАЙЛАМ ДИСКЕТЫ NMIFR
 2. AUTOEXEC загружает машинный код ASSM.BIN по адресу $6000
    и вызывает его командой CALL 24576.
 3. Машинный код измеряет NMI и IRQ, рисует отчёт на экране,
-   копирует его текст в буфер $5400 и выводит голубую надпись
-   ИДЕТ ЗАПИСЬ РЕЗУЛЬТАТОВ (в файлы она не попадает).
-4. AUTOEXEC открывает REPORT.T на запись и в цикле 25 раз вызывает
+   копирует его текст (32 строки) в буфер $5400 и выводит голубую
+   надпись ИДЕТ ЗАПИСЬ РЕЗУЛЬТАТОВ в строке 10 (в файлы она не попадает).
+4. AUTOEXEC открывает REPORT.T на запись и в цикле 32 раза вызывает
    CALL 24585, выводящий по одной строке (32 символа + $8D) через $36.
-5. AUTOEXEC записывает сырые счётчики в LOG.B (BSAVE)
+5. AUTOEXEC записывает сырые счётчики и метки NMI в LOG.B (BSAVE)
    и вызывает CALL 24579, показывающий жёлтый или красный статус.
 
 Файлы на дискете:
@@ -43,9 +43,9 @@ README_TEXT = """ПУТЕВОДИТЕЛЬ ПО ФАЙЛАМ ДИСКЕТЫ NMIFR
 - ASSM.BIN - скомпилированный машинный код (загружается в $6000).
 - NMISRC.T - исходник ассемблера для ASSM.BIN (nmifreq.asm).
   Транслируется на ПК скриптом build_nmifreq.py, не на Агате.
-- REPORT.T - текстовая копия итогового экрана (25 строк,
+- REPORT.T - текстовая копия итогового экрана (32 строки,
   заполняется при прогоне теста).
-- LOG.B - двоичный журнал счётчиков и векторов (256 байт,
+- LOG.B - двоичный журнал счётчиков, векторов и меток NMI (256 байт,
   создаётся при прогоне теста).
 - README.T  - этот путеводитель.
 
@@ -57,6 +57,8 @@ README_TEXT = """ПУТЕВОДИТЕЛЬ ПО ФАЙЛАМ ДИСКЕТЫ NMIFR
 Что означает результат:
 - 50 ГЦ (отношение NMI/IRQ 0.100) - стандартная частота NMI.
 - Около 400 ГЦ - восемь импульсов NMI на каждый кадр 20 мс.
+- В таблице SNAP/DELTA (1 тик = 18 тактов) виден порядок прихода NMI:
+  равномерные интервалы или пачка импульсов внутри одного кадра.
 """
 
 AUTOEXEC = """5 LOMEM: $2000: HIMEM: $3000
@@ -69,7 +71,7 @@ AUTOEXEC = """5 LOMEM: $2000: HIMEM: $3000
 30 CALL 24576
 35 PRINT CHR$ (4);"OPEN REPORT.T"
 36 PRINT CHR$ (4);"WRITE REPORT.T"
-37 FOR R=0 TO 24:POKE 12816,R:CALL 24585:NEXT R
+37 FOR R=0 TO 31:POKE 12816,R:CALL 24585:NEXT R
 38 PRINT CHR$ (4);"CLOSE"
 45 PRINT CHR$ (4);"BSAVE LOG,A$5000,L$100"
 50 CALL 24579
@@ -217,7 +219,7 @@ def prepare_folder(base_folder, out_folder, build_dir):
     shutil.copytree(base_folder, out_folder)
     source = (ROOT / "nmifreq.asm").read_text(encoding="utf-8")
     origin, code, labels, listing = assemble(source.splitlines())
-    if origin != 0x6000 or origin + len(code) > 0x7000:
+    if origin != 0x6000 or origin + len(code) > 0x7800:
         raise ValueError("unexpected code range")
     (build_dir / "NMIFREQ.bin").write_bytes(code)
     (build_dir / "NMIFREQ.lst").write_text("\n".join(listing) + "\n", encoding="utf-8")
