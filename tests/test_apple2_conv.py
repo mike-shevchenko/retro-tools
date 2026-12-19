@@ -764,6 +764,28 @@ class BasicTokenizerTest(unittest.TestCase):
         self.assertEqual(self.body('10 ? "HI"\n'),
             bytes.fromhex("0b 08 0a 00 ba 22 48 49 22 00 00 00"))
 
+    def test_string_case_is_preserved(self):
+        source = '10 PRINT "priwet kiber-muze` ot MWS CLOUD!"\n'
+        self.assertEqual(self.body(source), bytes.fromhex(
+            "29 08 0a 00 ba 22 70 72 69 77 65 74 20 6b 69 62 65 72 2d 6d 75 7a 65"
+            " 60 20 6f 74 20 4d 57 53 20 43 4c 4f 55 44 21 22 00 00 00"))
+
+    def test_data_string_case_is_preserved(self):
+        self.assertEqual(self.body('10 DATA "priwet",X\n'), bytes.fromhex(
+            "12 08 0a 00 83 20 22 70 72 69 77 65 74 22 2c 58 00 00 00"))
+
+    def test_unquoted_data_case_is_preserved(self):
+        self.assertEqual(self.body('10 DATA aAzZ,"xX"\n'), bytes.fromhex(
+            "11 08 0a 00 83 20 61 41 7a 5a 2c 22 78 58 22 00 00 00"))
+
+    def test_rem_case_is_preserved(self):
+        self.assertEqual(self.body('10 REM aAzZ "qQ"\n'), bytes.fromhex(
+            "10 08 0a 00 b2 61 41 7a 5a 20 22 71 51 22 00 00 00"))
+
+    def test_assembler_comment_case_is_preserved(self):
+        self.assertEqual(self.body('10 !LDA#0;note ABC xyz\n'), bytes.fromhex(
+            "19 08 0a 00 8e 4c 44 41 23 30 3b 6e 6f 74 65 20 41 42 43 20 78 79 7a 00 00 00"))
+
     def test_rem_and_data_verbatim_spacing(self):
         self.assertEqual(self.body("10 REM  A: B!C\n"),
             bytes.fromhex("0d 08 0a 00 b2 41 3a 20 42 21 43 00 00 00"))

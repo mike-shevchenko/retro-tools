@@ -1538,7 +1538,7 @@ ASM_MNEMONICS = frozenset((
 
 
 def basic_upper(text, dialect):
-    """The case BASIC expects outside strings, with Yo deliberately left alone."""
+    """The case BASIC expects for code, with Yo deliberately left alone."""
     output = []
     for char in text:
         if "a" <= char <= "z":
@@ -1578,8 +1578,9 @@ def basic_name_byte(char, dialect):
 
 class _LineTokenizer:
     """The Agat-7 ROM line tokenizer ($D0E2 and $D81B): spaces are skipped outside
-    strings, REM, DATA and assembler comments; every identifier of 2+ letters or digits
-    goes into the program's name table, with a trailing '$' or '%' kept inline."""
+    strings, REM, DATA and assembler comments; character case is preserved in those verbatim
+    sections; every identifier of 2+ letters or digits goes into the program's name table,
+    with a trailing '$' or '%' kept inline."""
 
     def __init__(self, line, names, dialect):
         self.line = line
@@ -1595,12 +1596,15 @@ class _LineTokenizer:
     def emit_char(self, char):
         self.encoded.append(basic_byte(char, self.dialect))
 
+    def emit_verbatim_char(self, char):
+        self.encoded.append(basic_name_byte(char, self.dialect))
+
     def string(self):
-        self.emit_char('"')
+        self.emit_verbatim_char('"')
         self.at += 1
         while self.at < len(self.line):
             char = self.line[self.at]
-            self.emit_char(char)
+            self.emit_verbatim_char(char)
             self.at += 1
             if char == '"':
                 break
@@ -1656,7 +1660,7 @@ class _LineTokenizer:
     def verbatim_rem(self):
         self.skip_spaces()
         while self.at < len(self.line):
-            self.emit_char(self.line[self.at])
+            self.emit_verbatim_char(self.line[self.at])
             self.at += 1
 
     def verbatim_data(self):
@@ -1665,7 +1669,7 @@ class _LineTokenizer:
             char = self.line[self.at]
             if char == ":" and not quoted:
                 return
-            self.emit_char(char)
+            self.emit_verbatim_char(char)
             self.at += 1
             if char == '"':
                 quoted = not quoted
@@ -1715,7 +1719,7 @@ class _LineTokenizer:
                     self.emit_char(";")
                     self.at += 1
                     while self.at < len(self.line) and self.line[self.at] not in "!:":
-                        self.emit_char(self.line[self.at])
+                        self.emit_verbatim_char(self.line[self.at])
                         self.at += 1
                 if self.at < len(self.line) and self.line[self.at] == ":":
                     self.emit_char(":")
