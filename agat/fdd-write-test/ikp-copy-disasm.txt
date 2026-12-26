@@ -1,0 +1,281 @@
+10ED: a0 12    LDY #$12
+10EF: 88       DEY
+10F0: d0 fd    BNE $10EF
+10F2: ea       NOP
+10F3: 38       SEC
+10F4: e9 01    SBC #$01
+10F6: d0 f5    BNE $10ED
+10F8: 60       RTS
+1293: ae 0a 19 LDX $190A
+1296: 20 38 15 JSR $1538
+1299: bd 89 c0 LDA $C089, X
+129C: ad 0b 19 LDA $190B
+129F: f0 01    BEQ $12A2
+12A1: e8       INX
+12A2: bd 8a c0 LDA $C08A, X
+12A5: a2 28    LDX #$28
+12A7: 20 ed 10 JSR $10ED
+12AA: ca       DEX
+12AB: d0 fa    BNE $12A7
+12AD: a6 3e    LDX $3E
+12AF: d0 02    BNE $12B3
+12B1: 18       CLC
+12B2: 60       RTS
+12B3: ae 0a 19 LDX $190A
+12B6: a0 00    LDY #$00
+12B8: bd 8c c0 LDA $C08C, X
+12BB: 10 fb    BPL $12B8
+12BD: 85 3e    STA $3E
+12BF: bd 8c c0 LDA $C08C, X
+12C2: c5 3e    CMP $003E
+12C4: d0 eb    BNE $12B1
+12C6: 88       DEY
+12C7: d0 f6    BNE $12BF
+12C9: 38       SEC
+12CA: 60       RTS
+12CB: ae 0a 19 LDX $190A
+12CE: bd 88 c0 LDA $C088, X
+12D1: 60       RTS
+12D2: a9 96    LDA #$96
+12D4: a0 b0    LDY #$B0
+12D6: 20 82 13 JSR $1382
+12D9: b0 05    BCS $12E0
+12DB: 20 87 13 JSR $1387
+12DE: 90 2a    BCC $130A
+12E0: a0 03    LDY #$03
+12E2: 85 3e    STA $3E
+12E4: bd 8c c0 LDA $C08C, X
+12E7: 10 fb    BPL $12E4
+12E9: 2a       ROL A
+12EA: 85 3f    STA $3F
+12EC: bd 8c c0 LDA $C08C, X
+12EF: 10 fb    BPL $12EC
+12F1: 25 3f    AND $3F
+12F3: 99 2c 00 STA $002C, Y
+12F6: 45 3e    EOR $3E
+12F8: 88       DEY
+12F9: 10 e7    BPL $12E2
+12FB: a8       TAY
+12FC: d0 0f    BNE $130D
+12FE: bd 8c c0 LDA $C08C, X
+1301: 10 fb    BPL $12FE
+1303: c9 de    CMP #$DE
+1305: f0 79    BEQ $1380
+1307: a9 60    LDA #$60
+1309: 2c a9 20 BIT $20A9
+130C: 2c a9 80 BIT $80A9
+130F: 2c a9 40 BIT $40A9
+1312: 38       SEC
+1313: 60       RTS
+1319: a0 20    LDY #$20
+131B: a9 ad    LDA #$AD
+131D: 20 82 13 JSR $1382
+1320: 90 f0    BCC $1312
+1322: a0 56    LDY #$56
+1324: 88       DEY
+1325: 84 3e    STY $3E
+1327: bc 8c c0 LDY $C08C, X
+132A: 10 fb    BPL $1327
+132C: 59 00 14 EOR $1400, Y
+132F: a4 3e    LDY $3E
+1331: 99 00 14 STA $1400, Y
+1334: d0 ee    BNE $1324
+1336: 84 3e    STY $3E
+1338: bc 8c c0 LDY $C08C, X
+133B: 10 fb    BPL $1338
+133D: 59 00 14 EOR $1400, Y
+1340: a4 3e    LDY $3E
+1342: 99 00 1f STA $1F00, Y
+1345: c8       INY
+1346: d0 ee    BNE $1336
+1348: bc 8c c0 LDY $C08C, X
+134B: 10 fb    BPL $1348
+134D: d9 00 14 CMP $1400, Y
+1350: d0 be    BNE $1310
+1352: bd 8c c0 LDA $C08C, X
+1355: 10 fb    BPL $1352
+1357: 49 de    EOR #$DE
+1359: d0 ac    BNE $1307
+135B: 18       CLC
+135C: a0 00    LDY #$00
+135E: a2 56    LDX #$56
+1360: 69 00    ADC #$00
+1362: 8d 2c 00 STA $002C
+1365: ca       DEX
+1366: 30 f6    BMI $135E
+1368: b9 00 1f LDA $1F00, Y
+136B: 5e 00 14 LSR $1400, X
+136E: 2a       ROL A
+136F: 5e 00 14 LSR $1400, X
+1372: 2a       ROL A
+1373: 91 2a    STA ($2A), Y
+1375: 6d 2c 00 ADC $002C
+1378: c8       INY
+1379: d0 e5    BNE $1360
+137B: a4 2d    LDY $2D
+137D: 99 93 19 STA $1993, Y
+1380: 18       CLC
+1381: 60       RTS
+1382: 85 3f    STA $3F
+1384: ae 0a 19 LDX $190A
+1387: bd 8c c0 LDA $C08C, X
+138A: 10 fb    BPL $1387
+138C: c9 d5    CMP #$D5
+138E: d0 12    BNE $13A2
+1390: bd 8c c0 LDA $C08C, X
+1393: 10 fb    BPL $1390
+1395: c9 aa    CMP #$AA
+1397: d0 09    BNE $13A2
+1399: bd 8c c0 LDA $C08C, X
+139C: 10 fb    BPL $1399
+139E: 45 3f    EOR $3F
+13A0: f0 04    BEQ $13A6
+13A2: 88       DEY
+13A3: d0 e2    BNE $1387
+13A5: 18       CLC
+13A6: 60       RTS
+1456: 96 97    STX $97, Y
+1458: 9a       TXS
+1459: 9b 9d 9e *SHS $9E9D, Y
+145C: 9f a6 a7 *SHA $A7A6, Y
+145F: ab ac    *LXA #$AC
+1461: ad ae af LDA $AFAE
+1464: b2       *HALT
+1465: b3 b4    *LAX ($B4), Y
+1467: b5 b6    LDA $B6, X
+1469: b7 b9    *LAX $B9, Y
+146B: ba       TSX
+146C: bb bc bd *LAS $BDBC, Y
+146F: be bf cb LDX $CBBF, Y
+1472: cd ce cf CMP $CFCE
+1475: d3 d6    *DCP ($D6), Y
+1477: d7 d9    *DCP $D9, X
+1479: da       *NOP
+147A: db dc dd *DCP $DDDC, Y
+147D: de df e5 DEC $E5DF, X
+1480: e6 e7    INC $E7
+1482: e9 ea    SBC #$EA
+1484: eb ec    *SBC #$EC
+1486: ed ee ef SBC $EFEE
+1489: f2       *HALT
+148A: f3 f4    *ISB ($F4), Y
+148C: f5 f6    SBC $F6, X
+148E: f7 f9    *ISB $F9, X
+1490: fa       *NOP
+1491: fb fc fd *ISB $FDFC, Y
+1494: fe ff 00 INC $00FF, X
+1502: a0 02    LDY #$02
+1504: 88       DEY
+1505: b1 2a    LDA ($2A), Y
+1507: 4a       LSR A
+1508: 3e 00 14 ROL $1400, X
+150B: 4a       LSR A
+150C: 3e 00 14 ROL $1400, X
+150F: 99 00 1f STA $1F00, Y
+1512: e8       INX
+1513: e0 56    CPX #$56
+1515: 90 ed    BCC $1504
+1517: a2 00    LDX #$00
+1519: 98       TYA
+151A: d0 e8    BNE $1504
+151C: a2 55    LDX #$55
+151E: bd 00 14 LDA $1400, X
+1521: 29 3f    AND #$3F
+1523: 9d 00 14 STA $1400, X
+1526: ca       DEX
+1527: 10 f5    BPL $151E
+1529: 20 d2 12 JSR $12D2
+152C: 8a       TXA
+152D: b0 76    BCS $15A5
+152F: a5 27    LDA $27
+1531: c5 2d    CMP $002D
+1533: d0 70    BNE $15A5
+1535: 20 40 15 JSR $1540
+1538: bd 8e c0 LDA $C08E, X
+153B: bd 8c c0 LDA $C08C, X
+153E: 18       CLC
+153F: 60       RTS
+1540: ad 00 14 LDA $1400
+1543: 85 3e    STA $3E
+1545: a9 ad    LDA #$AD
+1547: a0 05    LDY #$05
+1549: 20 a7 15 JSR $15A7
+154C: ae 55 14 LDX $1455
+154F: a0 55    LDY #$55
+1551: d0 07    BNE $155A
+1553: b9 01 14 LDA $1401, Y
+1556: 59 00 14 EOR $1400, Y
+1559: aa       TAX
+155A: bd 56 14 LDA $1456, X
+155D: ae 0a 19 LDX $190A
+1560: 9d 8d c0 STA $C08D, X
+1563: bd 8c c0 LDA $C08C, X
+1566: 88       DEY
+1567: 10 ea    BPL $1553
+1569: a5 3e    LDA $3E
+156B: c8       INY
+156C: 59 00 1f EOR $1F00, Y
+156F: aa       TAX
+1570: bd 56 14 LDA $1456, X
+1573: ae 0a 19 LDX $190A
+1576: 9d 8d c0 STA $C08D, X
+1579: bd 8c c0 LDA $C08C, X
+157C: b9 00 1f LDA $1F00, Y
+157F: c8       INY
+1580: d0 ea    BNE $156C
+1582: c5 3e    CMP $003E
+1584: a8       TAY
+1585: b9 56 14 LDA $1456, Y
+1588: 20 ea 15 JSR $15EA
+158B: ac 2d 00 LDY $002D
+158E: 99 93 19 STA $1993, Y
+1591: a9 de    LDA #$DE
+1593: 20 ea 15 JSR $15EA
+1596: a9 aa    LDA #$AA
+1598: 20 e7 15 JSR $15E7
+159B: 20 e5 15 JSR $15E5
+159E: 18       CLC
+159F: 60       RTS
+15A0: 68       PLA
+15A1: 68       PLA
+15A2: 68       PLA
+15A3: a9 00    LDA #$00
+15A5: 38       SEC
+15A6: 60       RTS
+15A7: 48       PHA
+15A8: ae 0a 19 LDX $190A
+15AB: bd 8d c0 LDA $C08D, X
+15AE: bd 8e c0 LDA $C08E, X
+15B1: 30 ed    BMI $15A0
+15B3: a9 ff    LDA #$FF
+15B5: 9d 8f c0 STA $C08F, X
+15B8: 1d 8c c0 ORA $C08C, X
+15BB: d0 00    BNE $15BD
+15BD: 48       PHA
+15BE: 68       PLA
+15BF: 20 e8 15 JSR $15E8
+15C2: 88       DEY
+15C3: d0 f8    BNE $15BD
+15C5: a9 d5    LDA #$D5
+15C7: 20 d0 15 JSR $15D0
+15CA: a9 aa    LDA #$AA
+15CC: 20 e7 15 JSR $15E7
+15CF: 68       PLA
+15D0: d0 14    BNE $15E6
+15D2: a8       TAY
+15D3: ea       NOP
+15D4: 4a       LSR A
+15D5: 09 aa    ORA #$AA
+15D7: 9d 8d c0 STA $C08D, X
+15DA: 1d 8c c0 ORA $C08C, X
+15DD: 98       TYA
+15DE: 45 3e    EOR $3E
+15E0: 85 3e    STA $3E
+15E2: 98       TYA
+15E3: 09 aa    ORA #$AA
+15E5: 2c 24 ea BIT $EA24
+15E8: 48       PHA
+15E9: 68       PLA
+15EA: 9d 8d c0 STA $C08D, X
+15ED: dd 8c c0 CMP $C08C, X
+15F0: 60       RTS
