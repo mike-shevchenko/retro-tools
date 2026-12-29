@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Verify the self-assembling BASIC one-track IKP copy test in eCat3."""
+"""Verify the assembled one-track IKP data-copy test in eCat3."""
 
 # Written with the help of Kimi.
 
+import argparse
+import hashlib
+import json
 from pathlib import Path
 import re
 import shutil
@@ -138,12 +141,31 @@ def check_assembly():
         for address, position, wanted, got in targets[:30]:
             print(f"{address:04x} (actual {position:04x}): "
                 f"target should be {wanted:04x}, got {got:04x}")
-        raise ValueError(f"Inline assembler has {len(mismatches)} code and "
+        raise ValueError(f"Assembled code has {len(mismatches)} code and "
             f"{len(targets)} target mismatches")
-    print("PASS: inline assembler matches IKP code and all relocated branch targets")
+    print("PASS: assembled code matches IKP and all relocated branch targets")
 
 
-def check_disk(before, readings):
+def template_sector(sector):
+    return bytes((0x40 + sector) ^ index ^ 0xa5 for index in range(256))
+
+
+def image_sector(image, track, sector):
+    start = ac.dos_offset(track, ac.DOS_ORDER[sector])
+    return image[start:start + 256]
+
+
+def prepare_source(image):
+    data = bytearray(image.read_bytes())
+    for sector in range(16):
+        start = ac.dos_offset(10, ac.DOS_ORDER[sector])
+        data[start:start + 256] = template_sector(sector)
+    prepared = HERE / "IKP1-prepared.DSK"
+    prepared.write_bytes(data)
+    return prepared
+
+
+def check_disk(source_image, before, readings, initialized):
     before_data = before.read_bytes()
     after_data = bytearray(before_data)
     for track in (10, 11):
@@ -152,26 +174,53 @@ def check_disk(before, readings):
             raise ValueError(f"Track {track} is malformed: {reading.faults}")
         for sector in range(16):
             data = reading.sectors[sector].data
-            if len(data) != 256:
-                raise ValueError(f"Track {track} sector {sector} has {len(data)} bytes")
-            for index, value in enumerate(data):
-                expected = (0x40 + sector) ^ index ^ 0xa5
-                if value != expected:
-                    raise ValueError(
-                        f"Track {track} sector {sector} byte {index}: "
-                        f"expected {expected:02x}, got {value:02x}")
-            start = (track * 16 + sector) * 256
+            if data != template_sector(sector):
+                raise ValueError(f"Wrong template data on track {track}, sector {sector}")
+            if reading.sectors[sector].volume != 254:
+                raise ValueError(f"Wrong volume on track {track}, sector {sector}")
+            start = ac.dos_offset(track, ac.DOS_ORDER[sector])
             after_data[start:start + 256] = data
-    if (HERE / "IKP1.DSK").read_bytes() != before_data:
+    if source_image.read_bytes() != before_data:
         raise ValueError("The emulator modified its input file")
     for track in range(35):
-        if track in (10, 11):
-            continue
-        span = slice(track * 4096, (track + 1) * 4096)
-        if after_data[span] != before_data[span]:
-            raise ValueError(f"Unexpected change on track {track}")
+        for sector in range(16):
+            before_sector = image_sector(before_data, track, sector)
+            if track == 11 or (track == 10 and initialized):
+                expected = template_sector(sector)
+            else:
+                expected = before_sector
+            if image_sector(after_data, track, sector) != expected:
+                raise ValueError(f"Unexpected result on track {track}, sector {sector}")
     (HERE / "IKP1-after.DSK").write_bytes(after_data)
-    print("PASS: raw tracks 10 and 11 match; every other sector is unchanged")
+    print("PASS: raw tracks match both templates; every other sector is unchanged")
+
+
+def check_manifest(readings, initialized, prepared_source):
+    manifest = json.loads((HERE / "manifest.json").read_text(encoding="ascii"))
+    code = (HERE / manifest["program"]["path"]).read_bytes()
+    if hashlib.sha256(code).hexdigest() != manifest["program"]["sha256"]:
+        raise ValueError("The program hash does not match the manifest")
+    if not prepared_source:
+        image = (HERE / manifest["disk_image"]["path"]).read_bytes()
+        if hashlib.sha256(image).hexdigest() != manifest["disk_image"]["sha256"]:
+            raise ValueError("The disk hash does not match the manifest")
+        if initialized != manifest["expected"]["source_initialized"]:
+            raise ValueError("The manifest predicts the wrong initialization result")
+    sector_map = json.loads((HERE / manifest["expected"]["sector_map"])
+        .read_text(encoding="ascii"))
+    for track in sector_map["expected_tracks"]:
+        number = track["track"]
+        payloads = []
+        for sector in track["sectors"]:
+            physical = sector["physical"]
+            data = readings[number].sectors[physical].data
+            payloads.append(data)
+            if hashlib.sha256(data).hexdigest() != sector["sha256"]:
+                raise ValueError(f"Manifest hash mismatch on track {number}, sector {physical}")
+        combined = hashlib.sha256(b"".join(payloads)).hexdigest()
+        if combined != track["payload_sha256"]:
+            raise ValueError(f"Manifest track hash mismatch on track {number}")
+    print("PASS: code, image and physical-sector hashes match the manifest")
 
 
 def register(text, name):
@@ -179,6 +228,14 @@ def register(text, name):
     if not match:
         raise ValueError(f"Register {name} is missing from: {text}")
     return int(match.group(1), 16)
+
+
+def symbol(name):
+    prefix = name + " = $"
+    for line in (HERE / "IKP1.sym").read_text(encoding="ascii").splitlines():
+        if line.startswith(prefix):
+            return int(line[len(prefix):], 16)
+    raise ValueError(f"Symbol {name} is missing")
 
 
 def logged_number(text, name):
@@ -189,10 +246,16 @@ def logged_number(text, name):
 
 
 def memory_byte(text, address):
-    match = re.search(rf"\${address:04X}:\s+\$([0-9A-F]{{2}})", text)
-    if not match:
-        raise ValueError(f"Memory at {address:04x} is missing from: {text}")
-    return int(match.group(1), 16)
+    for line in text.splitlines():
+        pattern = r"\[ram0\.value\] \$([0-9A-F]{4}):((?: \$[0-9A-F]{2})+)"
+        match = re.fullmatch(pattern, line)
+        if not match:
+            continue
+        first = int(match.group(1), 16)
+        values = [int(value[1:], 16) for value in match.group(2).split()]
+        if first <= address < first + len(values):
+            return values[address - first]
+    raise ValueError(f"Memory at {address:04x} is missing from: {text}")
 
 
 def raw_track(text):
@@ -218,16 +281,23 @@ def capture_track(client, track):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prepared-source", action="store_true",
+        help="start with the template already present on track 10")
+    options = parser.parse_args()
     HERE.mkdir(parents=True, exist_ok=True)
     machine = DEPLOY / "computers/agat/Agat-7.cfg"
     image = HERE / "IKP1.DSK"
+    if options.prepared_source:
+        image = prepare_source(image)
     (HERE / "ikp1.ext").write_text(
         f"@extends {machine.as_posix()}\n"
-        "@version IKP BASIC one-track copy test\n"
+        "@version IKP assembled one-track data-copy test\n"
         f"fdd0:image = {image.as_posix()}\n"
         "fdc140:speed_mode = syncro\n", encoding="ascii")
     before = HERE / "IKP1-before.DSK"
     shutil.copyfile(image, before)
+    terminal = symbol("FINISHED")
     client = Client()
     try:
         print_response(client.initialize())
@@ -236,7 +306,7 @@ def main():
             "LOG fdd0.protected"))
         run(client, "SPEED MAX\n"
             "COMMAND cpu.breakpoint($6000)\n"
-            "COMMAND cpu.breakpoint($72cb)\n"
+            f"COMMAND cpu.breakpoint(${terminal:04x})\n"
             "COMMAND cpu.breakpoint($75f1)\n"
             "COMMAND cpu.breakpoint($759f)")
         text = stop_at_breakpoint(client)
@@ -260,7 +330,7 @@ def main():
                 run(client, "COMMAND cpu.run()")
                 continue
             break
-        if "PC=72CB" not in text:
+        if register(text, "PC") != terminal:
             print(run(client, "LOG ram0.value($7900,$790f)\n"
                 "LOG ram0.value($0027,$003f)\nLOG ram0.value($5d02,$5d05)\n"
                 "LOG ram0.value($6400,$640f)\n"
@@ -272,9 +342,14 @@ def main():
                 f"COMMAND fdd0.save(\"{HERE / 'IKP1-crashed.DSK'}\")"))
             run(client, f"SCREEN {HERE / 'copy-error.png'}")
             raise ValueError("The copy test did not reach its finish routine")
-        result = run(client, "LOG ram0.value($5d02,$5d04)")
+        result = run(client, "LOG ram0.value($5d00,$5d04)")
         print(result)
+        done = memory_byte(result, 0x5d00)
+        initialized = memory_byte(result, 0x5d01)
         error = memory_byte(result, 0x5d02)
+        expected_initialization = 0 if options.prepared_source else 1
+        if initialized != expected_initialization:
+            raise ValueError(f"Unexpected source initialization flag: {initialized}")
         for _ in range(3):
             run(client, "COMMAND cpu.step()")
         finished = run(client, "LOG cpu.registers\nLOG fdd0.track\n"
@@ -283,10 +358,12 @@ def main():
         readings[11] = capture_track(client, 11)
         run(client, "COMMAND cpu.run()\nWAIT 1000")
         run(client, f"SCREEN {HERE / 'copy-result.png'}")
+        if done != 1:
+            raise ValueError(f"Copy test returned status {done}, stage {error}")
         if error:
             raise ValueError(f"Copy test reported stage {error}")
-        if register(finished, "S") != entry_stack:
-            raise ValueError("Stack pointer was not restored")
+        if register(finished, "S") != ((entry_stack + 2) & 0xff):
+            raise ValueError("Stack pointer was not restored after the BASIC CALL")
         if logged_number(finished, "fdd0.motor") != 0:
             raise ValueError("Drive motor is still on")
         if logged_number(finished, "fdd0.modified") != 1:
@@ -295,8 +372,9 @@ def main():
             raise ValueError("Drive unexpectedly became write-protected")
     finally:
         client.close()
-    check_disk(before, readings)
-    print("PASS: BASIC one-track IKP copy test completed in eCat3 syncro mode")
+    check_disk(image, before, readings, initialized)
+    check_manifest(readings, initialized, options.prepared_source)
+    print("PASS: assembled one-track IKP test completed in eCat3 syncro mode")
 
 
 if __name__ == "__main__":
